@@ -1,25 +1,11 @@
 # Render Blueprint for SmartKisan Web Platform
-# Free, ultra-fast static site hosting with global CDN & SPA rewrite rules
+# Node Web Service running server.js (static assets + /api/* backend reverse proxy & /api/rms-live)
 services:
   - type: web
     name: smartkisan-web
-    runtime: static
+    runtime: node
     buildCommand: ""
-    staticPublishPath: ./
-    headers:
-      - path: /*
-        name: Cache-Control
-        value: public, max-age=3600
-      - path: /index.html
-        name: Cache-Control
-        value: no-cache, no-store, must-revalidate
-      - path: /sw.js
-        name: Cache-Control
-        value: no-cache, no-store, must-revalidate
-      - path: /manifest.json
-        name: Cache-Control
-        value: no-cache, no-store, must-revalidate
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
+    startCommand: node server.js
+    envVars:
+      - key: BACKEND_API_URL
+        value: http://66.116.227.217:3001

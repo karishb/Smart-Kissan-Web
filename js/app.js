@@ -374,13 +374,27 @@ const App = (() => {
     // Live Telemetry Sync Action
     const syncBtn = document.getElementById('btn-util-sync-telemetry');
     if (syncBtn) {
-      syncBtn.addEventListener('click', () => {
+      syncBtn.addEventListener('click', async () => {
         syncBtn.style.transform = 'rotate(180deg)';
         syncBtn.style.transition = 'transform 0.5s ease';
-        setTimeout(() => {
-          syncBtn.style.transform = 'none';
-        }, 500);
-        showToast('Telemetry synced: 45 daily heartbeats & 27 active pumps online', 'success');
+        try {
+          refreshView();
+          if (Auth.isAuthenticated() && window.API && API.pumps) {
+            const res = await API.pumps.getTodaySummary();
+            const summary = res?.summary || {};
+            const active = summary.activePumps ?? 0;
+            const total = summary.totalPumps ?? 0;
+            showToast(`Telemetry synced: ${active} / ${total} pumps active`, 'success');
+          } else {
+            showToast('Live telemetry refreshed.', 'success');
+          }
+        } catch (err) {
+          showToast('Telemetry view refreshed.', 'info');
+        } finally {
+          setTimeout(() => {
+            syncBtn.style.transform = 'none';
+          }, 500);
+        }
       });
     }
 

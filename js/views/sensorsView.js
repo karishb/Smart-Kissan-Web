@@ -98,30 +98,42 @@ const SensorsView = {
 
     try {
       const res = await API.sensors.getAll();
-      const sensors = res.sensors || [];
+      const sensors = res.sensors || res.devices || [];
+
+      if (sensors.length === 0) {
+        container.innerHTML = `
+          <div style="padding: 40px; text-align: center; color: var(--text-muted); grid-column: 1/-1; background: white; border-radius: 12px; border: 1px dashed var(--border);">
+            No IoT sensor probes or telemetry devices registered yet.
+          </div>
+        `;
+        return;
+      }
 
       container.innerHTML = sensors.map(node => {
         const hasDepth = node.depth_15cm != null;
+        const hasWaterTable = node.water_table_ft != null;
+        const isOnline = node.status ? node.status === 'online' : (node.is_online !== false);
         const isOptimal = (node.depth_15cm || 60) >= 55;
+        const locationLabel = node.field || node.location || node.type || 'Field Node';
 
         return `
           <div class="dash-panel" style="margin-bottom: 0; background: #FFFFFF; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border); padding: 22px;">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;">
               <div>
                 <h3 style="font-size: 16px; font-weight: 700; color: var(--text-main);">${node.name}</h3>
-                <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">📍 ${node.field}</div>
+                <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">📍 ${locationLabel}</div>
               </div>
               <div style="display: flex; align-items: center; gap: 6px;">
-                <span class="status-dot active"></span>
-                <span style="font-size: 11px; font-weight: 700; color: var(--success); text-transform: uppercase;">ONLINE</span>
+                <span class="status-dot ${isOnline ? 'active' : ''}"></span>
+                <span style="font-size: 11px; font-weight: 700; color: ${isOnline ? 'var(--success)' : 'var(--text-muted)'}; text-transform: uppercase;">${isOnline ? 'ONLINE' : 'OFFLINE'}</span>
               </div>
             </div>
 
             <!-- Signal & Battery Bar -->
             <div style="display: flex; justify-content: space-between; background: var(--bg-card-subtle); padding: 6px 12px; border-radius: var(--radius-sm); font-size: 12px; margin-bottom: 14px;">
-              <span>🔋 Battery: <strong>${node.battery}%</strong></span>
-              <span>📶 Signal: <strong>${node.signal_dbm} dBm</strong></span>
-              <span>⏱️ Sync: <strong>${node.last_sync}</strong></span>
+              <span>🔋 Battery: <strong>${node.battery != null ? node.battery + '%' : 'AC/Solar'}</strong></span>
+              <span>📶 Signal: <strong>${node.signal_dbm != null ? node.signal_dbm + ' dBm' : (node.imei || 'Connected')}</strong></span>
+              <span>⏱️ Sync: <strong>${node.last_sync || (node.updated_at ? new Date(node.updated_at).toLocaleTimeString() : 'Live')}</strong></span>
             </div>
 
             ${hasDepth ? `
@@ -165,7 +177,7 @@ const SensorsView = {
               <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px; background: #F8FAFC; padding: 6px 10px; border-radius: var(--radius-sm);">
                 NPK Fertility: <strong>N: ${node.npk?.n || 120}</strong> • <strong>P: ${node.npk?.p || 25}</strong> • <strong>K: ${node.npk?.k || 160} kg/ha</strong>
               </div>
-            ` : `
+            ` : hasWaterTable ? `
               <!-- Aquifer Telemetry -->
               <div style="background: var(--info-bg); border: 1px solid #BFDBFE; border-radius: var(--radius-md); padding: 16px; text-align: center; margin-bottom: 12px;">
                 <div style="font-size: 11px; font-weight: 700; color: #1E40AF; text-transform: uppercase;">Water Table Depth</div>
@@ -174,6 +186,11 @@ const SensorsView = {
               </div>
               <div class="telemetry-item" style="text-align: center;">
                 Borewell Discharge: <strong>${node.flow_sensor_rate} L/min</strong>
+              </div>
+            ` : `
+              <div style="background: var(--bg-card-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; font-size: 12px; color: var(--text-muted);">
+                <div>Device Type: <strong>${node.type || 'Telemetry Node'}</strong></div>
+                <div style="margin-top: 4px;">Model / ID: <strong>${node.model || node.id || 'Standard'}</strong></div>
               </div>
             `}
           </div>

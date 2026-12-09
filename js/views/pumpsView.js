@@ -230,7 +230,7 @@ const PumpsView = {
 
             <!-- Card Actions -->
             <div class="pump-card-footer" style="padding-top: 10px; border-top: 1px solid var(--border);">
-              <a href="#/schedules" class="btn-demo-fill" style="padding: 8px 14px; text-decoration: none;">
+              <a href="#/schedules" class="btn-nav-secondary" style="padding: 8px 14px; text-decoration: none;">
                 📅 Manage Schedule
               </a>
 

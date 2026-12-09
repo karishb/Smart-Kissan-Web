@@ -154,8 +154,9 @@ const SchedulesView = {
       const res = await API.pumps.getSchedules();
       const schedules = res.schedules || [];
 
+      const isSchActive = (s) => (s.is_active !== undefined ? s.is_active : s.status === 'active');
       const countEl = document.getElementById('schedules-active-count');
-      if (countEl) countEl.textContent = `${schedules.filter(s => s.is_active).length} Active`;
+      if (countEl) countEl.textContent = `${schedules.filter(isSchActive).length} Active`;
 
       if (schedules.length === 0) {
         container.innerHTML = `
@@ -167,16 +168,24 @@ const SchedulesView = {
       }
 
       container.innerHTML = schedules.map(sch => {
-        const days = Array.isArray(sch.repeat_days) ? sch.repeat_days.join(', ') : 'Daily';
+        const rawDays = sch.repeat_days || sch.days;
+        const days = Array.isArray(rawDays) && rawDays.length ? rawDays.join(', ') : (sch.repeat || 'Daily');
+        const pumpId = sch.pump_id || sch.pumpId || '';
+        const pumpName = sch.pump_name || sch.pumpName || `Pump ${pumpId}`;
+        const fieldName = sch.field_name || sch.fieldName || 'Main Farm Parcel';
+        const startTime = sch.start_time || sch.startTime || '06:00';
+        const stopTime = sch.stop_time || sch.stopTime || '08:00';
+        const durationMins = sch.duration_mins || sch.duration || 90;
+        const activeLabel = isSchActive(sch) ? 'ACTIVE SCHEDULE' : 'PAUSED';
 
         return `
           <div class="dash-panel" style="margin-bottom: 0; background: #FFFFFF; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border); padding: 22px;">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;">
               <div>
-                <h3 style="font-size: 17px; font-weight: 700; color: var(--text-main);">${sch.pump_name}</h3>
-                <div style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">📍 ${sch.field_name}</div>
+                <h3 style="font-size: 17px; font-weight: 700; color: var(--text-main);">${pumpName}</h3>
+                <div style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">📍 ${fieldName}</div>
               </div>
-              <span class="mode-badge schedule" style="font-size: 12px;">ACTIVE SCHEDULE</span>
+              <span class="mode-badge schedule" style="font-size: 12px;">${activeLabel}</span>
             </div>
 
             <!-- Time Window Box -->
@@ -185,10 +194,10 @@ const SchedulesView = {
                 Irrigation Time Window
               </div>
               <div style="font-size: 22px; font-weight: 800; color: #78350F; letter-spacing: -0.5px;">
-                ${sch.start_time} → ${sch.stop_time} <span style="font-size: 13px; font-weight: 600;">IST</span>
+                ${startTime} → ${stopTime} <span style="font-size: 13px; font-weight: 600;">IST</span>
               </div>
               <div style="font-size: 12px; color: #B45309; margin-top: 2px;">
-                Duration: ${sch.duration_mins || 90} Minutes
+                Duration: ${durationMins} Minutes
               </div>
             </div>
 
@@ -218,7 +227,7 @@ const SchedulesView = {
                 type="button" 
                 class="btn-delete-schedule" 
                 data-sch-id="${sch.id}"
-                data-pump-id="${sch.pump_id}"
+                data-pump-id="${pumpId}"
                 style="background: transparent; color: var(--danger); border: 1px solid #FECACA; padding: 6px 12px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 600;"
               >
                 🗑️ Delete
@@ -273,12 +282,23 @@ const SchedulesView = {
         const weatherGuard = document.getElementById('sch-weather-guard').checked;
 
         const selectedDays = Array.from(document.querySelectorAll('input[name="sch-day"]:checked')).map(cb => cb.value);
+        const [sh, sm] = startTime.split(':').map(Number);
+        const [eh, em] = stopTime.split(':').map(Number);
+        let durationMins = (eh * 60 + em) - (sh * 60 + sm);
+        if (durationMins <= 0) durationMins += 24 * 60;
+        const resolvedDays = selectedDays.length ? selectedDays : ['Daily'];
 
         try {
           await API.pumps.createSchedule(pumpId, {
+            startTime,
+            stopTime,
             start_time: startTime,
             stop_time: stopTime,
-            repeat_days: selectedDays.length ? selectedDays : ['Daily'],
+            days: resolvedDays,
+            repeat_days: resolvedDays,
+            repeat: resolvedDays.includes('Daily') ? 'daily' : 'custom',
+            duration: durationMins,
+            duration_mins: durationMins,
             soil_moisture_threshold: parseInt(cutoff) || 65,
             weather_guard: weatherGuard
           });

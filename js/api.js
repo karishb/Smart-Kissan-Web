@@ -459,7 +459,31 @@ const API = (() => {
     if (endpoint === '/devices' || endpoint === '/sensors') {
       return {
         sensors: mockState.sensors,
+        devices: mockState.sensors,
         count: mockState.sensors.length
+      };
+    }
+
+    // Reports Summary
+    if (endpoint.startsWith('/reports') && method === 'GET') {
+      const totalLitres = mockState.pumps.reduce((acc, p) => acc + (p.today_litres || 0), 0);
+      const totalKwh = mockState.pumps.reduce((acc, p) => acc + (p.today_kwh || 0), 0);
+      const totalSecs = mockState.pumps.reduce((acc, p) => acc + (p.total_run_time_sec || 0), 0);
+      return {
+        generalMetrics: {
+          waterConsumption: { value: totalLitres || 4850, unit: 'L', change: null },
+          totalRunHours: { value: Number((totalSecs / 3600).toFixed(1)) || 5.2, unit: 'hrs', change: null },
+          energyUse: { value: Number(totalKwh.toFixed(1)) || 12.4, unit: 'kWh', change: null }
+        },
+        pumpRuntime: mockState.pumps.map(p => ({
+          pumpId: p.id,
+          name: p.name,
+          location: p.location,
+          status: p.status,
+          totalHours: Number(((p.total_run_time_sec || 0) / 3600).toFixed(1)),
+          litres: p.today_litres || 0,
+          kwh: p.today_kwh || 0
+        }))
       };
     }
 
@@ -543,6 +567,9 @@ const API = (() => {
     },
     sensors: {
       getAll: () => request('/devices')
+    },
+    reports: {
+      get: (days = 30) => request(`/reports?days=${encodeURIComponent(days)}`)
     }
   };
 })();
