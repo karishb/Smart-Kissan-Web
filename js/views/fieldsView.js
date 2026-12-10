@@ -224,12 +224,24 @@ const FieldsView = {
       const res = await API.fields.getAll();
       const fields = res.fields || [];
 
-      const totalAcres = fields.reduce((sum, f) => sum + (f.area_acres || 0), 0);
+      const totalAcres = fields.reduce((sum, f) => sum + (Number(f.area ?? f.area_acres) || 0), 0);
       const countEl = document.getElementById('total-parcels-count');
       if (countEl) countEl.textContent = `${fields.length} Parcels • ${totalAcres.toFixed(1)} Acres Total`;
 
+      if (fields.length === 0) {
+        container.innerHTML = `
+          <div style="padding: 40px; text-align: center; color: var(--text-muted); grid-column: 1/-1; background: white; border-radius: 12px; border: 1px dashed var(--border);">
+            No field parcels registered yet. Click "+ Add Crop Parcel" to map your farm.
+          </div>
+        `;
+        return;
+      }
+
       container.innerHTML = fields.map(field => {
-        const moisture = field.soil_moisture || 60;
+        const cropName = field.crop_name || field.crop || 'Mixed Crop';
+        const areaVal = field.area ?? field.area_acres ?? 0;
+        const areaUnit = field.area_unit || 'Acres';
+        const moisture = field.soil_moisture ?? 62;
         const moistureClass = moisture >= 60 ? 'optimal' : (moisture >= 45 ? 'low' : 'critical');
         const moistureLabel = moisture >= 60 ? 'Optimal' : (moisture >= 45 ? 'Needs Irrigation' : 'Critical');
         const badgeColor = moisture >= 60 ? '#10B981' : (moisture >= 45 ? '#F59E0B' : '#EF4444');
@@ -240,11 +252,11 @@ const FieldsView = {
               <div>
                 <h3 style="font-size: 17px; font-weight: 700; color: var(--text-main);">${field.name}</h3>
                 <div style="font-size: 13px; color: var(--primary); font-weight: 600; margin-top: 2px;">
-                  🌱 ${field.crop} <span style="color: var(--text-muted); font-weight: 400;">(${field.variety || 'Standard'})</span>
+                  🌱 ${cropName} <span style="color: var(--text-muted); font-weight: 400;">(${field.variety || 'Standard'})</span>
                 </div>
               </div>
               <span style="background: var(--primary-50); color: var(--primary); font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: var(--radius-full); border: 1px solid var(--primary-100);">
-                ${field.area_acres} Acres
+                ${areaVal} ${areaUnit}
               </span>
             </div>
 
@@ -323,6 +335,10 @@ const FieldsView = {
         try {
           await API.fields.create({
             name,
+            area: parseFloat(area) || 1,
+            areaUnit: 'acre',
+            cropName: crop,
+            soilType: soil,
             area_acres: area,
             crop,
             variety,

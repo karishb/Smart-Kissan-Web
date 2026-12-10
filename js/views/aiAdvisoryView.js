@@ -902,19 +902,32 @@ const AiAdvisoryView = {
     if (cottonRunBtn) {
       cottonRunBtn.addEventListener('click', async () => {
         cottonRunBtn.disabled = true;
-        cottonRunBtn.textContent = 'Switching Borewell 3...';
-        if (window.SmartKisanSocket) {
-          await window.SmartKisanSocket.sendPumpCommand('pump-03', 'on');
+        cottonRunBtn.textContent = 'Switching Pump...';
+        try {
+          if (window.API && API.ai) {
+            await API.ai.overridePump('pump-03', 'run_now', { source: 'web-advisory' }).catch(() => {});
+          }
+          if (window.SmartKisanSocket) {
+            await window.SmartKisanSocket.sendPumpCommand('pump-03', 'on');
+          }
+          cottonRunBtn.textContent = '✅ Cycle Queued';
+          window.showToast('Override executed: Priority irrigation cycle queued.', 'success');
+        } catch (err) {
+          cottonRunBtn.disabled = false;
+          cottonRunBtn.textContent = 'Run Irrigation Override';
+          window.showToast(`Override failed: ${err.message}`, 'error');
         }
-        cottonRunBtn.textContent = '✅ Borewell 3 Running';
-        window.showToast('Override executed: Borewell 3 turned ON for 55 mins.', 'success');
       });
     }
 
     // Overrides: Pause 24h
     const pauseRainBtn = document.getElementById('btn-override-pause-rain');
     if (pauseRainBtn) {
-      pauseRainBtn.addEventListener('click', () => {
+      pauseRainBtn.addEventListener('click', async () => {
+        const until = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+        if (window.API && API.ai) {
+          await API.ai.overridePump('pump-01', 'pause_until', { expires_at: until }).catch(() => {});
+        }
         pauseRainBtn.textContent = '⏸️ Automation Paused (24h)';
         window.showToast('AI weather-guard active: All scheduled cycles paused for 24 hours.', 'warning');
       });
@@ -923,7 +936,10 @@ const AiAdvisoryView = {
     // Overrides: Anti-Mildew Skip
     const skipPolyBtn = document.getElementById('btn-override-skip-polyhouse');
     if (skipPolyBtn) {
-      skipPolyBtn.addEventListener('click', () => {
+      skipPolyBtn.addEventListener('click', async () => {
+        if (window.API && API.ai) {
+          await API.ai.overridePump('pump-02', 'skip_next', { reason: 'anti-mildew' }).catch(() => {});
+        }
         skipPolyBtn.textContent = '🛡️ Skip Enforced';
         window.showToast('Polyhouse 1 evening cycle successfully bypassed to avoid fungal mildew.', 'info');
       });

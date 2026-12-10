@@ -525,7 +525,17 @@ const API = (() => {
           method: 'POST',
           body: JSON.stringify({ email, code, password })
         }),
-      getProfile: () => request('/profile')
+      getProfile: () => request('/profile'),
+      updateProfile: (profileData) =>
+        request('/profile', {
+          method: 'PUT',
+          body: JSON.stringify(profileData)
+        }),
+      completeOnboarding: (onboardingData) =>
+        request('/profile/onboarding', {
+          method: 'POST',
+          body: JSON.stringify(onboardingData)
+        })
     },
     pumps: {
       getAll: () => request('/pumps'),
@@ -545,8 +555,40 @@ const API = (() => {
           method: 'POST',
           body: JSON.stringify(pumpData)
         }),
-      getSchedules: (pumpId) =>
-        request(pumpId ? `/pumps/${pumpId}/schedules` : '/pumps/schedules/all'),
+      getSchedules: async (pumpId) => {
+        if (pumpId) {
+          return request(`/pumps/${pumpId}/schedules`);
+        }
+        try {
+          return await request('/pumps/schedules/all');
+        } catch (err) {
+          // Live backend compatibility: if /pumps/schedules/all isn't deployed yet, aggregate per pump
+          const pumpsRes = await request('/pumps');
+          const pumps = pumpsRes?.pumps || [];
+          const allSchedules = [];
+          await Promise.all(
+            pumps.map(async (p) => {
+              try {
+                const sRes = await request(`/pumps/${p.id}/schedules`);
+                (sRes?.schedules || []).forEach((sch) => {
+                  allSchedules.push({
+                    ...sch,
+                    pump_id: sch.pump_id || sch.pumpId || p.id,
+                    pump_name: sch.pump_name || p.name,
+                    field_name: sch.field_name || p.location || 'Main Farm Parcel',
+                    start_time: sch.start_time || sch.startTime,
+                    stop_time: sch.stop_time || sch.stopTime,
+                    repeat_days: sch.repeat_days || (Array.isArray(sch.days) && sch.days.length ? sch.days : [sch.repeat || 'Daily']),
+                    duration_mins: sch.duration_mins ?? sch.duration ?? 90,
+                    is_active: sch.is_active ?? (sch.status === 'active')
+                  });
+                });
+              } catch (_) {}
+            })
+          );
+          return { schedules: allSchedules, count: allSchedules.length };
+        }
+      },
       createSchedule: (pumpId, scheduleData) =>
         request(`/pumps/${pumpId}/schedules`, {
           method: 'POST',
@@ -562,11 +604,30 @@ const API = (() => {
       create: (fieldData) =>
         request('/fields', {
           method: 'POST',
-          body: JSON.stringify(fieldData)
+          body: JSON.stringify({
+            name: fieldData.name,
+            area: fieldData.area != null ? Number(fieldData.area) : (fieldData.area_acres != null ? Number(fieldData.area_acres) : undefined),
+            areaUnit: fieldData.areaUnit || fieldData.area_unit || 'acre',
+            soilType: fieldData.soilType || fieldData.soil_type || undefined,
+            cropName: fieldData.cropName || fieldData.crop || undefined,
+            latitude: fieldData.latitude,
+            longitude: fieldData.longitude,
+            ...fieldData
+          })
         })
     },
     sensors: {
       getAll: () => request('/devices')
+    },
+    ai: {
+      getDecisions: () => request('/ai/decisions'),
+      overridePump: (pumpId, kind, payload = null) =>
+        request(`/ai/pumps/${pumpId}/override`, {
+          method: 'POST',
+          body: JSON.stringify({ kind, payload })
+        }),
+      tickPump: (pumpId) =>
+        request(`/ai/pumps/${pumpId}/tick`, { method: 'POST' })
     },
     reports: {
       get: (days = 30) => request(`/reports?days=${encodeURIComponent(days)}`)

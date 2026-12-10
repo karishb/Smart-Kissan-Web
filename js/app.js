@@ -44,17 +44,30 @@ const App = (() => {
   };
 
   // Farm Settings Modal Logic
-  const openFarmSettings = () => {
+  const openFarmSettings = async () => {
     closeAllDropdowns();
     const modal = document.getElementById('modal-farm-settings');
     if (!modal) return;
 
-    // Load saved settings
-    const savedName = localStorage.getItem('smartkisan_farm_name') || 'SmartKisan Agricultural Hub - Zone 1';
-    const savedUnit = localStorage.getItem('smartkisan_unit') || 'acres';
+    // Load saved settings from localStorage, then hydrate from backend profile if signed in
+    let savedName = localStorage.getItem('smartkisan_farm_name') || 'SmartKisan Agricultural Hub - Zone 1';
+    let savedUnit = localStorage.getItem('smartkisan_unit') || 'acres';
     const savedCutoff = localStorage.getItem('smartkisan_pump_cutoff') || '45';
     const savedRate = localStorage.getItem('smartkisan_rms_rate') || '4.5';
     const savedAlerts = localStorage.getItem('smartkisan_audio_alerts') !== 'false';
+
+    if (Auth.isAuthenticated() && window.API && API.auth) {
+      try {
+        const res = await API.auth.getProfile();
+        if (res?.profile?.farm_name) savedName = res.profile.farm_name;
+        if (res?.profile?.size_unit) {
+          const u = res.profile.size_unit.toLowerCase();
+          if (u === 'acre' || u === 'acres') savedUnit = 'acres';
+          else if (u === 'hectare' || u === 'hectares') savedUnit = 'hectares';
+          else if (u === 'bigha') savedUnit = 'bigha';
+        }
+      } catch (_) {}
+    }
 
     const nameInput = document.getElementById('setting-farm-name');
     if (nameInput) nameInput.value = savedName;
@@ -79,7 +92,7 @@ const App = (() => {
     if (modal) modal.style.display = 'none';
   };
 
-  const saveFarmSettings = (e) => {
+  const saveFarmSettings = async (e) => {
     e.preventDefault();
     const nameInput = document.getElementById('setting-farm-name');
     const unitRadio = document.querySelector('input[name="farm-unit"]:checked');
@@ -87,14 +100,28 @@ const App = (() => {
     const rateSelect = document.getElementById('setting-rms-rate');
     const alertsCheckbox = document.getElementById('setting-audio-alerts');
 
-    if (nameInput) localStorage.setItem('smartkisan_farm_name', nameInput.value.trim());
-    if (unitRadio) localStorage.setItem('smartkisan_unit', unitRadio.value);
+    const farmName = nameInput ? nameInput.value.trim() : '';
+    const sizeUnit = unitRadio ? unitRadio.value : 'acres';
+
+    if (farmName) localStorage.setItem('smartkisan_farm_name', farmName);
+    localStorage.setItem('smartkisan_unit', sizeUnit);
     if (cutoffSelect) localStorage.setItem('smartkisan_pump_cutoff', cutoffSelect.value);
     if (rateSelect) localStorage.setItem('smartkisan_rms_rate', rateSelect.value);
     if (alertsCheckbox) localStorage.setItem('smartkisan_audio_alerts', alertsCheckbox.checked ? 'true' : 'false');
 
+    if (Auth.isAuthenticated() && window.API && API.auth && farmName) {
+      const apiUnit = sizeUnit === 'acres' ? 'acre' : (sizeUnit === 'hectares' ? 'hectare' : 'bigha');
+      try {
+        await API.auth.updateProfile({ farmName, sizeUnit: apiUnit, language: I18N.getLang() });
+      } catch (err) {
+        if (err.status === 404) {
+          await API.auth.completeOnboarding({ farmName, sizeUnit: apiUnit, language: I18N.getLang() }).catch(() => {});
+        }
+      }
+    }
+
     closeFarmSettings();
-    showToast('Farm preferences & units saved!', 'success');
+    showToast('Farm preferences & profile saved!', 'success');
   };
 
   // High Contrast / Theme Management
@@ -268,6 +295,13 @@ const App = (() => {
                   <span class="dropdown-link-desc">${I18N.t('schemesDesc')}</span>
                 </div>
               </a>
+              <a href="#/guides" class="nav-dropdown-link">
+                <div class="dropdown-link-icon-box">📖</div>
+                <div class="dropdown-link-text">
+                  <span class="dropdown-link-title">Interactive Guides</span>
+                  <span class="dropdown-link-desc">Step-by-step Watch &amp; Repeat tutorials</span>
+                </div>
+              </a>
             </div>
           </li>
 
@@ -334,6 +368,11 @@ const App = (() => {
           <li class="main-nav-item">
             <a href="#/rms-logs" class="main-nav-link">
               <span>📶 RMS Telemetry Logs</span>
+            </a>
+          </li>
+          <li class="main-nav-item">
+            <a href="#/guides" class="main-nav-link">
+              <span>📖 Tutorials</span>
             </a>
           </li>
         `;

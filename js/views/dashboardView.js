@@ -65,8 +65,8 @@ const DashboardView = {
           </div>
           <div class="kpi-info">
             <div class="kpi-label">Total Land Area</div>
-            <div class="kpi-value" id="kpi-total-acres">18.5 <span style="font-size: 14px; font-weight: 500;">Acres</span></div>
-            <div class="kpi-subtext">4 active crop parcels</div>
+            <div class="kpi-value" id="kpi-total-acres">-- <span style="font-size: 14px; font-weight: 500;">Acres</span></div>
+            <div class="kpi-subtext" id="kpi-total-parcels">Loading farm parcels...</div>
           </div>
         </div>
 
@@ -101,8 +101,8 @@ const DashboardView = {
           </div>
           <div class="kpi-info">
             <div class="kpi-label">Water Pumped Today</div>
-            <div class="kpi-value" id="kpi-water-today">4,850 <span style="font-size: 14px; font-weight: 500;">L</span></div>
-            <div class="kpi-subtext">12.4 kWh electricity used</div>
+            <div class="kpi-value" id="kpi-water-today">-- <span style="font-size: 14px; font-weight: 500;">L</span></div>
+            <div class="kpi-subtext" id="kpi-kwh-today">0 kWh electricity used</div>
           </div>
         </div>
       </div>
@@ -452,16 +452,20 @@ const DashboardView = {
 
   async loadDashboardData(silent = false) {
     try {
-      const [pumpsRes, summaryRes] = await Promise.all([
+      const [pumpsRes, summaryRes, fieldsRes] = await Promise.all([
         API.pumps.getAll(),
-        API.pumps.getTodaySummary()
+        API.pumps.getTodaySummary(),
+        API.fields.getAll().catch(() => ({ fields: [] }))
       ]);
 
       const pumps = pumpsRes.pumps || [];
       const summary = summaryRes.summary || {};
+      const fields = fieldsRes.fields || [];
 
-      this.updateKPIs(pumps, summary);
+      this.updateKPIs(pumps, summary, fields);
       this.renderPumps(pumps);
+      this.renderFieldMoisture(fields);
+      this.renderRecentActivity(pumps);
     } catch (err) {
       if (!silent) {
         console.error('Failed to load dashboard data:', err);
@@ -469,9 +473,19 @@ const DashboardView = {
     }
   },
 
-  updateKPIs(pumps, summary) {
+  updateKPIs(pumps, summary, fields = []) {
     const activePumps = pumps.filter(p => p.status === 'on').length;
     const totalPumps = pumps.length;
+
+    const totalAcres = fields.reduce((sum, f) => sum + (Number(f.area ?? f.area_acres) || 0), 0);
+    const acresEl = document.getElementById('kpi-total-acres');
+    const parcelsSubEl = document.getElementById('kpi-total-parcels');
+    if (acresEl) {
+      acresEl.innerHTML = `${totalAcres.toFixed(1)} <span style="font-size: 14px; font-weight: 500;">Acres</span>`;
+    }
+    if (parcelsSubEl) {
+      parcelsSubEl.textContent = `${fields.length} active crop parcel(s)`;
+    }
 
     const activeEl = document.getElementById('kpi-active-pumps');
     if (activeEl) {
@@ -485,8 +499,66 @@ const DashboardView = {
 
     const waterTodayEl = document.getElementById('kpi-water-today');
     if (waterTodayEl && summary.litres != null) {
-      waterTodayEl.innerHTML = `${summary.litres.toLocaleString()} <span style="font-size: 14px; font-weight: 500;">L</span>`;
+      waterTodayEl.innerHTML = `${Number(summary.litres).toLocaleString()} <span style="font-size: 14px; font-weight: 500;">L</span>`;
     }
+
+    const kwhEl = document.getElementById('kpi-kwh-today');
+    if (kwhEl && summary.kwh != null) {
+      kwhEl.textContent = `${summary.kwh} kWh electricity used`;
+    }
+
+    const moistureValues = fields.map(f => f.soil_moisture).filter(v => typeof v === 'number');
+    const avgMoistureEl = document.getElementById('kpi-soil-moisture');
+    if (avgMoistureEl && moistureValues.length > 0) {
+      const avg = Math.round(moistureValues.reduce((a, b) => a + b, 0) / moistureValues.length);
+      avgMoistureEl.textContent = `${avg}%`;
+    }
+  },
+
+  renderFieldMoisture(fields = []) {
+    const list = document.getElementById('soil-parcels-list');
+    if (!list || fields.length === 0) return;
+
+    list.innerHTML = fields.slice(0, 5).map(f => {
+      const m = f.soil_moisture ?? 62;
+      const cls = m >= 55 ? 'optimal' : 'low';
+      const label = m >= 55 ? 'Optimal' : 'Needs Water';
+      const color = m >= 55 ? 'var(--primary)' : 'var(--warning)';
+      const crop = f.crop_name || f.crop || 'Crop';
+      return `
+        <div class="soil-item" data-parcel="${f.id}">
+          <div class="soil-info">
+            <span>${f.name} (${crop})</span>
+            <span style="color: ${color};">${m}% • ${label}</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill ${cls}" style="width: ${m}%;"></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  },
+
+  renderRecentActivity(pumps = []) {
+    const list = document.getElementById('activity-log-list');
+    if (!list || pumps.length === 0) return;
+
+    list.innerHTML = pumps.slice(0, 4).map(p => {
+      const isOn = p.status === 'on';
+      const modeText = (p.mode || 'manual').toUpperCase();
+      const timeLabel = p.last_turned_on
+        ? new Date(p.last_turned_on).toLocaleString('en-IN')
+        : (p.location || 'Connected IoT Controller');
+      return `
+        <li class="activity-item">
+          <div class="activity-icon-badge ${isOn ? 'pump-on' : 'pump-off'}">${isOn ? '⚡' : '🛑'}</div>
+          <div class="activity-content">
+            <div class="activity-msg">${p.name} • ${isOn ? 'Running' : 'Standby'} (${modeText})</div>
+            <div class="activity-time">${timeLabel}</div>
+          </div>
+        </li>
+      `;
+    }).join('');
   },
 
   renderPumps(pumps) {
