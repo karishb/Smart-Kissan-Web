@@ -69,6 +69,8 @@ const I18N = (() => {
       advisoryDesc: 'Disease alerts & 7-day spray plan',
       fertilizerDesc: 'NPK bag dosages & soil calibration',
       schemesDesc: 'PM-KUSUM & subsidies guide',
+      guides: 'Interactive Guides',
+      guidesDesc: 'Step-by-step Watch & Repeat tutorials',
       farmSettingsDesc: 'Acres/Bigha, pump limits & alerts'
     },
     hi: {
@@ -134,6 +136,8 @@ const I18N = (() => {
       advisoryDesc: 'फसल रोग व 7-दिवसीय स्प्रे योजना',
       fertilizerDesc: 'उर्वरक बैग गणना व खुराक',
       schemesDesc: 'PM-KUSUM व सब्सिडी योजनाएं',
+      guides: 'इंटरैक्टिव गाइड',
+      guidesDesc: 'चरण-दर-चरण विज़ुअल ट्यूटोरियल',
       farmSettingsDesc: 'एकड़/बीघा, पंप सीमाएं व अलार्म'
     }
   };

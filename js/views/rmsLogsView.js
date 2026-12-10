@@ -14,6 +14,48 @@ const RmsLogsView = (() => {
   let logsData = [];
   let currentTheme = localStorage.getItem('smartkisan_rms_theme') || 'brand'; // 'brand' (SmartKisan green/white) or 'dark' (industrial navy)
   let headerFormat = localStorage.getItem('smartkisan_rms_hdr_fmt') || 'json'; // 'json' (hardware keys) or 'standard' (labels)
+  let lastAlarmAt = 0;
+
+  // Web Audio API Hardware Trip Buzzer (Fault 08 Dry Run, 09 Overload, 10 Phase Loss)
+  const isAudioAlarmEnabled = () => localStorage.getItem('smartkisan_audio_alerts') !== 'false';
+
+  const playBuzzerTone = () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [0, 0.22].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(offset === 0 ? 880 : 660, now + offset);
+        gain.gain.setValueAtTime(0.06, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.17);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 600);
+    } catch (_) {}
+  };
+
+  const triggerTripAlarm = (row) => {
+    if (!row || !['08', '09', '10'].includes(String(row.error))) return;
+    const now = Date.now();
+    if (now - lastAlarmAt < 15000) return;
+    lastAlarmAt = now;
+
+    const faultNames = { '08': 'Dry Run Trip', '09': 'Motor Overload', '10': 'Phase Loss / Under-Voltage' };
+    const label = faultNames[String(row.error)] || `Fault ${row.error}`;
+    if (isAudioAlarmEnabled()) {
+      playBuzzerTone();
+    }
+    if (window.showToast) {
+      window.showToast(`⚠️ RMS Alarm (${label}) on Device ${row.rmsNo || 'Node'}`, 'warning');
+    }
+  };
 
   // Seed initial device master data matching hardware specs
   const deviceMaster = [
@@ -523,6 +565,7 @@ const RmsLogsView = (() => {
 
     renderTableBody();
     updateLiveMetrics();
+    triggerTripAlarm(newLog);
   };
 
   // Get filtered logs
@@ -722,6 +765,8 @@ const RmsLogsView = (() => {
           }));
           renderTableBody();
           updateLiveMetrics();
+          const activeTrip = logsData.find(r => ['08', '09', '10'].includes(String(r.error)));
+          if (activeTrip) triggerTripAlarm(activeTrip);
           console.log(`RMS: Synced ${data.rows.length} live hardware packets from live RMS endpoint.`);
         }
       }
@@ -1026,6 +1071,10 @@ const RmsLogsView = (() => {
             </div>
 
             <div class="header-actions">
+              <button type="button" class="btn-refresh" id="btn-rms-alarm-toggle" title="Toggle audible buzzer alarms for Dry Run (08) & Phase Loss (10)">
+                <span id="rms-alarm-icon">${isAudioAlarmEnabled() ? '🔔' : '🔕'}</span>
+                <span id="rms-alarm-label">${isAudioAlarmEnabled() ? 'Alarms: ON' : 'Alarms: Muted'}</span>
+              </button>
               <button type="button" class="btn-refresh" id="btn-rms-hdr-format" title="Toggle column headers between hardware JSON schema keys and standard display labels">
                 <span>🔤</span>
                 <span id="rms-hdr-format-text">${headerFormat === 'json' ? 'Schema: JSON Keys' : 'Schema: Standard'}</span>
@@ -1200,6 +1249,29 @@ const RmsLogsView = (() => {
         });
       }
 
+      const alarmBtn = document.getElementById('btn-rms-alarm-toggle');
+      if (alarmBtn) {
+        alarmBtn.addEventListener('click', () => {
+          const nextState = !isAudioAlarmEnabled();
+          localStorage.setItem('smartkisan_audio_alerts', nextState ? 'true' : 'false');
+          const iconEl = document.getElementById('rms-alarm-icon');
+          const labelEl = document.getElementById('rms-alarm-label');
+          if (iconEl) iconEl.textContent = nextState ? '🔔' : '🔕';
+          if (labelEl) labelEl.textContent = nextState ? 'Alarms: ON' : 'Alarms: Muted';
+          if (nextState) playBuzzerTone();
+          window.showToast(nextState ? 'Hardware trip alarms enabled' : 'Hardware trip alarms muted', 'info');
+        });
+      }
+
+      this.onSettingsUpdated = () => {
+        const iconEl = document.getElementById('rms-alarm-icon');
+        const labelEl = document.getElementById('rms-alarm-label');
+        if (iconEl) iconEl.textContent = isAudioAlarmEnabled() ? '🔔' : '🔕';
+        if (labelEl) labelEl.textContent = isAudioAlarmEnabled() ? 'Alarms: ON' : 'Alarms: Muted';
+        startLiveStream();
+      };
+      window.addEventListener('farm-settings-saved', this.onSettingsUpdated);
+
       startLiveStream();
     },
 
@@ -1210,6 +1282,10 @@ const RmsLogsView = (() => {
       if (streamTimer) {
         clearInterval(streamTimer);
         streamTimer = null;
+      }
+      if (this.onSettingsUpdated) {
+        window.removeEventListener('farm-settings-saved', this.onSettingsUpdated);
+        this.onSettingsUpdated = null;
       }
       closeMapModal();
       closeJsonModal();
@@ -1226,11 +1302,19 @@ const RmsLogsView = (() => {
 
   function startLiveStream() {
     if (streamTimer) clearInterval(streamTimer);
+    const rateSeconds = parseFloat(localStorage.getItem('smartkisan_rms_rate') || '4.5');
+    const intervalMs = Math.max(2000, (Number.isFinite(rateSeconds) ? rateSeconds : 4.5) * 1000);
+    let tickCount = 0;
     streamTimer = setInterval(() => {
       if (isStreaming) {
-        pushLiveHeartbeat();
+        tickCount += 1;
+        if (tickCount % 3 === 0) {
+          fetchLiveHardwareLogs();
+        } else {
+          pushLiveHeartbeat();
+        }
       }
-    }, 4500);
+    }, intervalMs);
   }
 })();
 

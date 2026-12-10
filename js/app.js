@@ -121,6 +121,7 @@ const App = (() => {
     }
 
     closeFarmSettings();
+    window.dispatchEvent(new CustomEvent('farm-settings-saved'));
     showToast('Farm preferences & profile saved!', 'success');
   };
 
@@ -298,8 +299,8 @@ const App = (() => {
               <a href="#/guides" class="nav-dropdown-link">
                 <div class="dropdown-link-icon-box">📖</div>
                 <div class="dropdown-link-text">
-                  <span class="dropdown-link-title">Interactive Guides</span>
-                  <span class="dropdown-link-desc">Step-by-step Watch &amp; Repeat tutorials</span>
+                  <span class="dropdown-link-title">${I18N.t('guides')}</span>
+                  <span class="dropdown-link-desc">${I18N.t('guidesDesc')}</span>
                 </div>
               </a>
             </div>
@@ -372,7 +373,7 @@ const App = (() => {
           </li>
           <li class="main-nav-item">
             <a href="#/guides" class="main-nav-link">
-              <span>📖 Tutorials</span>
+              <span>📖 ${I18N.t('guides')}</span>
             </a>
           </li>
         `;
