@@ -21,6 +21,10 @@ const FieldsView = {
           </div>
 
           <div class="header-actions">
+            <button type="button" class="btn-refresh" id="btn-open-add-crop" style="border-color: var(--primary); color: var(--primary); font-weight: 600;">
+              <span>🌾</span>
+              <span>+ Add Crop Cycle</span>
+            </button>
             <button type="button" class="btn-primary" id="btn-open-add-field" style="width: auto;">
               <span>+ Add Field Parcel</span>
             </button>
@@ -53,10 +57,76 @@ const FieldsView = {
           <span class="panel-action" id="total-parcels-count">4 Parcels • 18.5 Acres Total</span>
         </div>
 
-        <div class="pumps-grid" id="fields-cards-grid" style="grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));">
+        <div class="pumps-grid" id="fields-cards-grid" style="grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); margin-bottom: 28px;">
           <div style="padding: 40px; text-align: center; color: var(--text-muted); grid-column: 1/-1;">
             Loading field parcels...
           </div>
+        </div>
+
+        <!-- Cultivated Crop Cycles Panel -->
+        <div class="panel-header" style="margin-bottom: 16px;">
+          <h2 style="font-size: 18px; font-weight: 700;">🌾 Active Crop Cycles &amp; Sowing Log</h2>
+          <span class="panel-action" id="total-crops-count">Loading crops...</span>
+        </div>
+
+        <div class="pumps-grid" id="crops-cards-grid" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));">
+          <div style="padding: 32px; text-align: center; color: var(--text-muted); grid-column: 1/-1;">
+            Loading crop inventory...
+          </div>
+        </div>
+      </div>
+
+      <!-- Add Crop Modal -->
+      <div id="modal-add-crop" class="modal-backdrop" style="display: none;">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h3>Add New Crop Cycle</h3>
+            <button type="button" class="btn-close-modal" id="btn-close-add-crop">✕</button>
+          </div>
+          <form id="form-add-crop" style="padding: 20px;">
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Crop Name *</label>
+                <input type="text" id="crop-name" class="form-input" placeholder="e.g. Wheat" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Seed Variety</label>
+                <input type="text" id="crop-variety" class="form-input" placeholder="e.g. HD-2967" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Season</label>
+                <select id="crop-season" class="form-input" style="padding: 10px 14px;">
+                  <option value="Rabi">Rabi (Winter)</option>
+                  <option value="Kharif">Kharif (Monsoon)</option>
+                  <option value="Zaid">Zaid (Summer)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Growth Stage</label>
+                <select id="crop-stage" class="form-input" style="padding: 10px 14px;">
+                  <option value="sown">Sown / Germination</option>
+                  <option value="vegetative">Vegetative</option>
+                  <option value="flowering">Flowering / Fruiting</option>
+                  <option value="maturity">Maturity / Ready</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Area (Acres)</label>
+                <input type="number" step="0.1" id="crop-area" class="form-input" placeholder="e.g. 3.5" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Sowing Date</label>
+                <input type="date" id="crop-sown-on" class="form-input" value="${new Date().toISOString().slice(0, 10)}" />
+              </div>
+            </div>
+            <button type="submit" class="btn-primary" style="margin-top: 8px;">
+              <span>Save Crop Cycle</span>
+            </button>
+          </form>
         </div>
       </div>
 
@@ -121,7 +191,7 @@ const FieldsView = {
 
   async mount() {
     this.initMap();
-    await this.loadFields();
+    await Promise.all([this.loadFields(), this.loadCrops()]);
     this.bindModals();
   },
 
@@ -309,6 +379,59 @@ const FieldsView = {
     }
   },
 
+  async loadCrops() {
+    const container = document.getElementById('crops-cards-grid');
+    if (!container || !window.API || !API.crops) return;
+
+    try {
+      const res = await API.crops.getAll();
+      const crops = res.crops || [];
+      const countEl = document.getElementById('total-crops-count');
+      if (countEl) countEl.textContent = `${crops.length} Active Crop Cycle(s)`;
+
+      if (crops.length === 0) {
+        container.innerHTML = `
+          <div style="padding: 32px; text-align: center; color: var(--text-muted); grid-column: 1/-1; background: white; border-radius: 12px; border: 1px dashed var(--border);">
+            No active crop cycles recorded yet. Click "+ Add Crop Cycle" to track sowing &amp; stages.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = crops.map(crop => `
+        <div class="dash-panel" style="margin-bottom: 0; background: #FFFFFF; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border); padding: 18px;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
+            <div>
+              <h3 style="font-size: 16px; font-weight: 700; color: var(--text-main);">🌾 ${crop.name}</h3>
+              <div style="font-size: 12px; color: var(--text-muted);">${crop.variety || 'Standard Variety'} • ${crop.season || 'Rabi'}</div>
+            </div>
+            <span class="mode-badge schedule">${String(crop.stage || 'sown').toUpperCase()}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 10px;">
+            <span>Area: <strong>${crop.area ? crop.area + ' Acres' : 'Unspecified'}</strong></span>
+            <button type="button" class="btn-delete-crop" data-crop-id="${crop.id}" style="background: transparent; color: var(--danger); border: 1px solid #FECACA; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">🗑️ Remove</button>
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('.btn-delete-crop').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-crop-id');
+          if (!confirm('Remove this crop cycle record?')) return;
+          try {
+            await API.crops.remove(id);
+            window.showToast('Crop cycle removed.', 'info');
+            await this.loadCrops();
+          } catch (err) {
+            window.showToast(`Error: ${err.message}`, 'error');
+          }
+        });
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  },
+
   bindModals() {
     const openBtn = document.getElementById('btn-open-add-field');
     const closeBtn = document.getElementById('btn-close-add-field');
@@ -320,6 +443,43 @@ const FieldsView = {
     }
     if (closeBtn && modal) {
       closeBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+    }
+
+    const openCropBtn = document.getElementById('btn-open-add-crop');
+    const closeCropBtn = document.getElementById('btn-close-add-crop');
+    const cropModal = document.getElementById('modal-add-crop');
+    const cropForm = document.getElementById('form-add-crop');
+
+    if (openCropBtn && cropModal) {
+      openCropBtn.addEventListener('click', () => { cropModal.style.display = 'flex'; });
+    }
+    if (closeCropBtn && cropModal) {
+      closeCropBtn.addEventListener('click', () => { cropModal.style.display = 'none'; });
+    }
+    if (cropModal) {
+      cropModal.addEventListener('click', (e) => { if (e.target === cropModal) cropModal.style.display = 'none'; });
+    }
+
+    if (cropForm) {
+      cropForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await API.crops.create({
+            name: document.getElementById('crop-name').value.trim(),
+            variety: document.getElementById('crop-variety').value.trim() || undefined,
+            season: document.getElementById('crop-season').value,
+            stage: document.getElementById('crop-stage').value,
+            area: document.getElementById('crop-area').value ? parseFloat(document.getElementById('crop-area').value) : undefined,
+            sownOn: document.getElementById('crop-sown-on').value || undefined
+          });
+          window.showToast('Crop cycle saved!', 'success');
+          cropModal.style.display = 'none';
+          cropForm.reset();
+          await this.loadCrops();
+        } catch (err) {
+          window.showToast(`Error: ${err.message}`, 'error');
+        }
+      });
     }
 
     if (form) {

@@ -518,6 +518,31 @@ const API = (() => {
       return { harvest: h, message: 'Harvest saved locally' };
     }
 
+    // Crops fallback
+    if (endpoint === '/crops' && method === 'GET') {
+      return { crops: mockState.crops || [], count: (mockState.crops || []).length };
+    }
+    if (endpoint === '/crops' && method === 'POST') {
+      const body = JSON.parse(options.body || '{}');
+      const c = {
+        id: 'crop-' + Date.now(),
+        name: body.name,
+        variety: body.variety || 'Standard',
+        season: body.season || 'Rabi',
+        area: body.area || null,
+        stage: body.stage || 'sown',
+        health: 'healthy'
+      };
+      if (!mockState.crops) mockState.crops = [];
+      mockState.crops.unshift(c);
+      return { crop: c, message: 'Crop added locally' };
+    }
+    if (endpoint.startsWith('/crops/') && method === 'DELETE') {
+      const cropId = endpoint.split('/').pop();
+      mockState.crops = (mockState.crops || []).filter(c => c.id !== cropId);
+      return { success: true, id: cropId };
+    }
+
     throw error;
   };
 
@@ -669,6 +694,21 @@ const API = (() => {
         }),
       remove: (harvestId) =>
         request(`/harvests/${harvestId}`, { method: 'DELETE' })
+    },
+    crops: {
+      getAll: () => request('/crops'),
+      create: (cropData) =>
+        request('/crops', {
+          method: 'POST',
+          body: JSON.stringify(cropData)
+        }),
+      update: (cropId, cropData) =>
+        request(`/crops/${cropId}`, {
+          method: 'PUT',
+          body: JSON.stringify(cropData)
+        }),
+      remove: (cropId) =>
+        request(`/crops/${cropId}`, { method: 'DELETE' })
     },
     ai: {
       getDecisions: () => request('/ai/decisions'),

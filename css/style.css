@@ -3889,3 +3889,21 @@ body.dark-theme .unit-card-title {
   }
 }
 
+/* Dark Theme Modal Surface Support */
+body.dark-theme .modal-content,
+body.dark-theme .modal-card,
+body.dark-theme .modal-dialog {
+  background: #0F172A !important;
+  color: #F8FAFC !important;
+  border-color: #1E293B !important;
+}
+
+body.dark-theme .modal-content input,
+body.dark-theme .modal-content select,
+body.dark-theme .modal-card input,
+body.dark-theme .modal-card select {
+  background: #1E293B !important;
+  color: #F8FAFC !important;
+  border-color: #334155 !important;
+}
+
