@@ -1,11 +1,12 @@
 /**
- * SmartKisan Web Platform - Reports & DSR View
- * Agrarian Water Accounting, Irrigation Audit & Excel Export Engine
+ * SmartKisan Web Platform - Reports, Harvest Yield & DSR View
+ * Agrarian Water Accounting, Harvest Logging, Irrigation Audit & Excel Export Engine
  */
 
 const ReportsView = {
   currentDays: 1,
   reportData: null,
+  harvestsList: [],
 
   render() {
     const todayLabel = new Date().toLocaleDateString('en-IN', {
@@ -20,14 +21,18 @@ const ReportsView = {
         <div class="dashboard-header">
           <div>
             <h1 class="welcome-title">
-              <span>📊 Agrarian DSR & Water Resource Audit</span>
+              <span>📊 Agrarian DSR, Harvests &amp; Water Audit</span>
             </h1>
             <p class="welcome-subtitle">
-              Detailed daily irrigation logs, electrical power analytics, parcel distribution, and audit-ready data export
+              Detailed daily irrigation logs, electrical power analytics, harvest yield tracking, and audit-ready CSV export
             </p>
           </div>
 
           <div class="header-actions">
+            <button type="button" class="btn-refresh" id="btn-open-log-harvest" style="border-color: var(--primary); color: var(--primary); font-weight: 600;">
+              <span>🌾</span>
+              <span>+ Log Harvest</span>
+            </button>
             <button type="button" class="btn-refresh" id="btn-print-dsr" style="border-color: var(--border);">
               <span>🖨️</span>
               <span>Print / PDF</span>
@@ -68,11 +73,11 @@ const ReportsView = {
           </div>
 
           <div class="kpi-card">
-            <div class="kpi-icon-box earth"><span>🌱</span></div>
+            <div class="kpi-icon-box earth"><span>🌾</span></div>
             <div class="kpi-info">
-              <div class="kpi-label">Soil & Crop Health</div>
+              <div class="kpi-label">Soil &amp; Harvest Yield</div>
               <div class="kpi-value" id="rep-kpi-soil">--</div>
-              <div class="kpi-subtext" id="rep-kpi-soil-sub">Soil Health Card index</div>
+              <div class="kpi-subtext" id="rep-kpi-harvest-sub">Soil &amp; harvest summary</div>
             </div>
           </div>
         </div>
@@ -91,9 +96,9 @@ const ReportsView = {
         </div>
 
         <!-- Detailed Irrigation Logs Table -->
-        <div class="dash-panel" style="padding: 0; overflow: hidden; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border);">
+        <div class="dash-panel" style="padding: 0; overflow: hidden; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border); margin-bottom: 24px;">
           <div style="padding: 18px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #FFFFFF;">
-            <h3 style="font-size: 16px; font-weight: 700;">Pump Runtime & Irrigation Audit Trail</h3>
+            <h3 style="font-size: 16px; font-weight: 700;">Pump Runtime &amp; Irrigation Audit Trail</h3>
             <span class="badge" style="background: var(--primary-50); color: var(--primary); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: var(--radius-full);">
               Live Farm Telemetry
             </span>
@@ -124,12 +129,104 @@ const ReportsView = {
             <span><strong id="rep-footer-total">Total Water Pumped: -- Litres</strong></span>
           </div>
         </div>
+
+        <!-- Harvest Yield Records Table -->
+        <div class="dash-panel" style="padding: 0; overflow: hidden; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border);">
+          <div style="padding: 18px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #FFFFFF;">
+            <h3 style="font-size: 16px; font-weight: 700;">🌾 Harvest &amp; Crop Yield Ledger</h3>
+            <span class="badge" style="background: #FEF3C7; color: #92400E; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: var(--radius-full);" id="harvest-count-badge">
+              0 Recorded
+            </span>
+          </div>
+
+          <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+              <thead>
+                <tr style="background: var(--bg-card-subtle); color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border);">
+                  <th style="padding: 12px 20px;">Harvest Date</th>
+                  <th style="padding: 12px 16px;">Crop / Variety</th>
+                  <th style="padding: 12px 16px;">Output Quantity</th>
+                  <th style="padding: 12px 16px;">Area / Quality</th>
+                  <th style="padding: 12px 16px;">Yield Rate</th>
+                </tr>
+              </thead>
+              <tbody id="harvests-table-body" style="background: #FFFFFF;">
+                <tr>
+                  <td colspan="5" style="padding: 24px; text-align: center; color: var(--text-muted);">
+                    Loading harvest records...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Log Harvest Modal -->
+        <div id="modal-log-harvest" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 2000; align-items: center; justify-content: center; padding: 16px;">
+          <div class="modal-content" style="max-width: 520px; width: 100%; background: #FFFFFF; border-radius: 14px; padding: 26px; box-shadow: 0 20px 50px rgba(0,0,0,0.25); border: 1px solid var(--border);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+              <h3 style="margin: 0; font-size: 18px;">🌾 Log Crop Harvest</h3>
+              <button type="button" id="btn-close-log-harvest" style="background: transparent; border: none; font-size: 18px; cursor: pointer;">✕</button>
+            </div>
+            <form id="form-log-harvest">
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">Crop Name *</label>
+                  <input type="text" id="harv-crop" class="form-input" placeholder="e.g. Wheat" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Harvest Date</label>
+                  <input type="date" id="harv-date" class="form-input" value="${new Date().toISOString().slice(0, 10)}" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">Quantity Harvested *</label>
+                  <input type="number" step="0.1" id="harv-qty" class="form-input" placeholder="e.g. 42.5" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Unit</label>
+                  <select id="harv-unit" class="form-input" style="padding-left: 12px;">
+                    <option value="quintal" selected>Quintal</option>
+                    <option value="kg">Kilograms (kg)</option>
+                    <option value="tonne">Tonnes</option>
+                    <option value="maund">Maund (40 kg)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">Area Harvested (Acres)</label>
+                  <input type="number" step="0.1" id="harv-area" class="form-input" placeholder="e.g. 2.5" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Expected (Quintals)</label>
+                  <input type="number" step="0.1" id="harv-expected" class="form-input" placeholder="Optional target" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Crop Quality Grade</label>
+                <select id="harv-quality" class="form-input" style="padding-left: 12px;">
+                  <option value="premium">Premium Grade A</option>
+                  <option value="good" selected>Good Standard</option>
+                  <option value="average">Average</option>
+                  <option value="poor">Poor / Weather Impacted</option>
+                </select>
+              </div>
+              <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px;">
+                <button type="button" class="btn-outline" id="btn-cancel-log-harvest" style="width: auto; padding: 9px 16px;">Cancel</button>
+                <button type="submit" class="btn-primary" id="btn-submit-log-harvest" style="width: auto; padding: 9px 20px;">Save Harvest</button>
+              </div>
+            </form>
+          </div>
+        </div>
       </div>
     `;
   },
 
   async mount() {
     await this.loadReports(this.currentDays);
+    this.bindHarvestModal();
 
     document.querySelectorAll('#reports-filter-bar .map-filter-chip').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -140,7 +237,6 @@ const ReportsView = {
       });
     });
 
-    // Export to Excel / CSV
     const exportBtn = document.getElementById('btn-export-excel');
     if (exportBtn) {
       exportBtn.addEventListener('click', () => {
@@ -172,7 +268,6 @@ const ReportsView = {
       });
     }
 
-    // Print
     const printBtn = document.getElementById('btn-print-dsr');
     if (printBtn) {
       printBtn.addEventListener('click', () => {
@@ -181,16 +276,65 @@ const ReportsView = {
     }
   },
 
+  bindHarvestModal() {
+    const openBtn = document.getElementById('btn-open-log-harvest');
+    const closeBtn = document.getElementById('btn-close-log-harvest');
+    const cancelBtn = document.getElementById('btn-cancel-log-harvest');
+    const modal = document.getElementById('modal-log-harvest');
+    const form = document.getElementById('form-log-harvest');
+
+    if (openBtn && modal) openBtn.addEventListener('click', () => { modal.style.display = 'flex'; });
+    if (closeBtn && modal) closeBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+    if (cancelBtn && modal) cancelBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+    if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
+
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('btn-submit-log-harvest');
+        try {
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+          const payload = {
+            cropName: document.getElementById('harv-crop').value.trim(),
+            harvestedOn: document.getElementById('harv-date').value,
+            quantity: parseFloat(document.getElementById('harv-qty').value),
+            unit: document.getElementById('harv-unit').value,
+            area: document.getElementById('harv-area').value ? parseFloat(document.getElementById('harv-area').value) : undefined,
+            areaUnit: 'acre',
+            expectedQuintals: document.getElementById('harv-expected').value ? parseFloat(document.getElementById('harv-expected').value) : undefined,
+            quality: document.getElementById('harv-quality').value
+          };
+          await API.harvests.create(payload);
+          window.showToast(`Harvest recorded for ${payload.cropName}!`, 'success');
+          modal.style.display = 'none';
+          form.reset();
+          await this.loadReports(this.currentDays);
+        } catch (err) {
+          window.showToast(`Failed to record harvest: ${err.message}`, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Save Harvest';
+        }
+      });
+    }
+  },
+
   async loadReports(days) {
     try {
-      const data = await API.reports.get(days);
+      const [data, harvRes] = await Promise.all([
+        API.reports.get(days),
+        API.harvests ? API.harvests.getAll().catch(() => ({ harvests: [] })) : Promise.resolve({ harvests: [] })
+      ]);
       this.reportData = data;
+      this.harvestsList = harvRes?.harvests || [];
 
       const gm = data.generalMetrics || {};
       const waterVal = gm.waterConsumption?.value ?? 0;
       const hoursVal = gm.totalRunHours?.value ?? 0;
       const kwhVal = gm.energyUse?.value ?? 0;
       const soilOverall = data.soilCondition?.overall || 'No Readings';
+      const hp = data.harvestPerformance;
       const pumps = data.pumpRuntime || [];
 
       const waterEl = document.getElementById('rep-kpi-water');
@@ -206,7 +350,14 @@ const ReportsView = {
       if (kwhEl) kwhEl.innerHTML = `${kwhVal} <span style="font-size: 14px; font-weight: 500;">kWh</span>`;
 
       const soilEl = document.getElementById('rep-kpi-soil');
-      if (soilEl) soilEl.textContent = soilOverall;
+      if (soilEl) soilEl.textContent = hp?.efficiency != null ? `${hp.efficiency}% Yield` : soilOverall;
+
+      const harvestSub = document.getElementById('rep-kpi-harvest-sub');
+      if (harvestSub) {
+        harvestSub.textContent = hp
+          ? `Soil: ${soilOverall} • ${hp.actualYield} qtl harvested`
+          : `Soil: ${soilOverall} • ${this.harvestsList.length} harvest(s)`;
+      }
 
       const tbody = document.getElementById('reports-table-body');
       if (tbody) {
@@ -233,6 +384,32 @@ const ReportsView = {
               </tr>
             `;
           }).join('');
+        }
+      }
+
+      const harvBadge = document.getElementById('harvest-count-badge');
+      if (harvBadge) harvBadge.textContent = `${this.harvestsList.length} Recorded`;
+
+      const harvBody = document.getElementById('harvests-table-body');
+      if (harvBody) {
+        if (this.harvestsList.length === 0) {
+          harvBody.innerHTML = `
+            <tr>
+              <td colspan="5" style="padding: 24px; text-align: center; color: var(--text-muted);">
+                No crop harvests recorded yet. Click "+ Log Harvest" to track field yield.
+              </td>
+            </tr>
+          `;
+        } else {
+          harvBody.innerHTML = this.harvestsList.map(h => `
+            <tr style="border-bottom: 1px solid var(--border);">
+              <td style="padding: 13px 20px; font-weight: 600;">${h.harvested_on || '--'}</td>
+              <td style="padding: 13px 16px;">🌱 ${h.crop_name}${h.variety ? ` (${h.variety})` : ''}</td>
+              <td style="padding: 13px 16px; font-weight: 700; color: var(--primary);">${h.quantity} ${h.unit || 'qtl'}</td>
+              <td style="padding: 13px 16px;">${h.area ? `${h.area} ${h.area_unit || 'acre'}` : 'N/A'} • ${(h.quality || 'good').toUpperCase()}</td>
+              <td style="padding: 13px 16px;">${h.yield_per_acre ? `${Number(h.yield_per_acre).toFixed(2)} qtl/acre` : '--'}</td>
+            </tr>
+          `).join('');
         }
       }
 

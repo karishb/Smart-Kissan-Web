@@ -21,10 +21,10 @@ const MIME_TYPES = {
 const server = http.createServer((req, res) => {
   let reqPath = req.url.split('?')[0];
 
-  // Global CORS headers for API calls
+  // Global CORS headers for API & preflight calls (including PATCH for AI config)
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -87,14 +87,21 @@ const server = http.createServer((req, res) => {
       const isHttps = targetUrl.protocol === 'https:';
       const transport = isHttps ? https : http;
 
+      const forwardHeaders = { ...req.headers, host: targetUrl.host };
+      delete forwardHeaders.origin;
+      delete forwardHeaders.referer;
+
       const proxyReq = transport.request(targetUrl, {
         method: req.method,
-        headers: {
-          ...req.headers,
-          host: targetUrl.host
-        }
+        headers: forwardHeaders
       }, (proxyRes) => {
-        res.writeHead(proxyRes.statusCode, proxyRes.headers);
+        const mergedHeaders = {
+          ...proxyRes.headers,
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+          'access-control-allow-headers': 'Content-Type, Authorization, X-Requested-With'
+        };
+        res.writeHead(proxyRes.statusCode, mergedHeaders);
         proxyRes.pipe(res);
       });
 

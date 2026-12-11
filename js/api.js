@@ -487,6 +487,37 @@ const API = (() => {
       };
     }
 
+    // Soil fallback
+    if (endpoint === '/soil' && method === 'GET') {
+      return { soil: mockState.soilSnapshot || null };
+    }
+    if (endpoint === '/soil' && method === 'POST') {
+      const body = JSON.parse(options.body || '{}');
+      mockState.soilSnapshot = { ...body, updated_at: new Date().toISOString() };
+      return { message: 'Soil reading saved locally', soil: mockState.soilSnapshot };
+    }
+
+    // Harvests fallback
+    if (endpoint === '/harvests' && method === 'GET') {
+      return { harvests: mockState.harvests || [], count: (mockState.harvests || []).length };
+    }
+    if (endpoint === '/harvests' && method === 'POST') {
+      const body = JSON.parse(options.body || '{}');
+      const h = {
+        id: 'harvest-' + Date.now(),
+        crop_name: body.cropName,
+        quantity: body.quantity,
+        unit: body.unit || 'quintal',
+        area: body.area || null,
+        area_unit: body.areaUnit || 'acre',
+        quality: body.quality || 'good',
+        harvested_on: body.harvestedOn || new Date().toISOString().slice(0, 10)
+      };
+      if (!mockState.harvests) mockState.harvests = [];
+      mockState.harvests.unshift(h);
+      return { harvest: h, message: 'Harvest saved locally' };
+    }
+
     throw error;
   };
 
@@ -546,7 +577,7 @@ const API = (() => {
           body: JSON.stringify({ action })
         }),
       setMode: (pumpId, mode) =>
-        request(`/pumps/${pumpId}/mode`, {
+        request(`/pumps/${pumpId}`, {
           method: 'PUT',
           body: JSON.stringify({ mode })
         }),
@@ -618,6 +649,26 @@ const API = (() => {
     },
     sensors: {
       getAll: () => request('/devices')
+    },
+    soil: {
+      getCurrent: () => request('/soil'),
+      getHistory: (days = 7) => request(`/soil/history?days=${encodeURIComponent(days)}`),
+      record: (soilData) =>
+        request('/soil', {
+          method: 'POST',
+          body: JSON.stringify(soilData)
+        })
+    },
+    harvests: {
+      getAll: () => request('/harvests'),
+      getSummary: () => request('/harvests/summary'),
+      create: (harvestData) =>
+        request('/harvests', {
+          method: 'POST',
+          body: JSON.stringify(harvestData)
+        }),
+      remove: (harvestId) =>
+        request(`/harvests/${harvestId}`, { method: 'DELETE' })
     },
     ai: {
       getDecisions: () => request('/ai/decisions'),

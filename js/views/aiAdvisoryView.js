@@ -644,8 +644,45 @@ const AiAdvisoryView = {
     this.bindTabs();
     this.bindActions();
     this.bindBroadcastEvents();
+    await this.loadFieldsContext();
     await this.loadLiveWeather();
     this.updateBroadcastPreview();
+  },
+
+  async loadFieldsContext() {
+    if (!window.Auth || !Auth.isAuthenticated() || !window.API || !API.fields) return;
+    try {
+      const res = await API.fields.getAll();
+      const fields = res?.fields || [];
+      if (fields.length > 0) {
+        this.farmMetrics.totalAcres = Number(
+          fields.reduce((sum, f) => sum + (Number(f.area ?? f.area_acres) || 0), 0).toFixed(1)
+        ) || this.farmMetrics.totalAcres;
+        this.parcels = fields.map((f, idx) => {
+          const m = f.soil_moisture ?? 62;
+          const isLow = m < 50;
+          const isHigh = m >= 70;
+          return {
+            id: f.id || `f-${idx}`,
+            name: f.name,
+            crop: f.crop_name || f.crop || 'Crop Parcel',
+            stage: f.growth_stage || 'Active Growth Stage',
+            areaAcres: Number(f.area ?? f.area_acres) || 2.0,
+            kc: 1.0,
+            moistureCurrent: m,
+            moistureTarget: 65,
+            pumpId: f.pump_id || 'pump-01',
+            pumpName: f.pump_name || 'Connected Pump',
+            status: isLow ? 'critical' : (isHigh ? 'skip' : 'optimal'),
+            urgency: isLow ? 'Immediate' : (isHigh ? 'Advisory' : 'Low'),
+            recommendation: isLow
+              ? `Soil moisture (${m}%) is below target. Queue an irrigation cycle soon.`
+              : `Soil moisture (${m}%) is healthy. Follow scheduled ET₀ water budget.`,
+            lossAvoidance: 'Optimized via SmartKisan live field telemetry.'
+          };
+        });
+      }
+    } catch (_) {}
   },
 
   async loadLiveWeather(forceRefresh = false) {

@@ -3,7 +3,7 @@
  * Ensures seamless offline operation in rural agricultural belts with intermittent cellular coverage.
  */
 
-const CACHE_NAME = 'smartkisan-pwa-v1.5';
+const CACHE_NAME = 'smartkisan-pwa-v2.2';
 const ASSETS_TO_CACHE = [
   './',
   'index.html',
@@ -28,6 +28,9 @@ const ASSETS_TO_CACHE = [
   'js/views/aiAdvisoryView.js',
   'js/views/reportsView.js',
   'js/views/rmsLogsView.js',
+  'js/views/fertilizerView.js',
+  'js/views/schemesView.js',
+  'js/views/guidesView.js',
   'icons/icon-192.png',
   'icons/icon-512.png'
 ];
@@ -61,8 +64,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // Bypass cross-origin API calls like Open-Meteo or custom backends (they handle their own caching)
-  if (url.origin !== self.location.origin) {
+  // Bypass cross-origin calls and all /api/ proxy traffic so live telemetry & auth stay fresh
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
     return;
   }
 
