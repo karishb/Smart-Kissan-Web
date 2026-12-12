@@ -229,10 +229,22 @@ const PumpsView = {
             ` : ''}
 
             <!-- Card Actions -->
-            <div class="pump-card-footer" style="padding-top: 10px; border-top: 1px solid var(--border);">
-              <a href="#/schedules" class="btn-nav-secondary" style="padding: 8px 14px; text-decoration: none;">
-                📅 Manage Schedule
-              </a>
+            <div class="pump-card-footer" style="padding-top: 10px; border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: center; justify-content: space-between;">
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <a href="#/schedules" class="btn-nav-secondary" style="padding: 8px 14px; text-decoration: none;">
+                  📅 Manage Schedule
+                </a>
+                <button
+                  type="button"
+                  class="btn-nav-secondary btn-delete-pump"
+                  data-pump-id="${pump.id}"
+                  data-pump-name="${pump.name}"
+                  title="Remove Pump"
+                  style="padding: 8px 10px; color: #DC2626; border-color: #FECACA; background: #FEF2F2;"
+                >
+                  🗑️
+                </button>
+              </div>
 
               <button 
                 type="button" 
@@ -282,6 +294,24 @@ const PumpsView = {
             await this.loadPumps(filter);
           } catch (err) {
             window.showToast(`Failed to update mode: ${err.message}`, 'error');
+          }
+        });
+      });
+
+      // Bind Delete Pump Buttons
+      container.querySelectorAll('.btn-delete-pump').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const pumpId = btn.getAttribute('data-pump-id');
+          const pumpName = btn.getAttribute('data-pump-name') || 'this pump';
+          if (!window.confirm(`Remove pump "${pumpName}"?`)) return;
+          btn.disabled = true;
+          try {
+            await API.pumps.remove(pumpId);
+            window.showToast(`Pump "${pumpName}" removed`, 'success');
+            await this.loadPumps(filter);
+          } catch (err) {
+            btn.disabled = false;
+            window.showToast(`Failed to remove pump: ${err.message}`, 'error');
           }
         });
       });

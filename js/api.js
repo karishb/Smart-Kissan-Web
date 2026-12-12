@@ -542,6 +542,17 @@ const API = (() => {
       mockState.crops = (mockState.crops || []).filter(c => c.id !== cropId);
       return { success: true, id: cropId };
     }
+    if (endpoint === '/fertilizer/prices' && method === 'GET') {
+      return {
+        prices: {
+          urea: { label: 'Urea', bagKg: 45, pricePerBag: 242, asOf: '2018-03-01', source: 'Statutory MRP fallback', fixed: true },
+          dap: { label: 'DAP', bagKg: 50, pricePerBag: 1350, asOf: '2024-12-10', source: 'NBS MRP fallback', fixed: false },
+          mop: { label: 'MOP (Potash)', bagKg: 50, pricePerBag: 1612, asOf: '2024-12-10', source: 'NBS average MRP fallback', fixed: false }
+        },
+        live: false,
+        note: 'Offline published reference rates.'
+      };
+    }
 
     throw error;
   };
@@ -591,6 +602,18 @@ const API = (() => {
         request('/profile/onboarding', {
           method: 'POST',
           body: JSON.stringify(onboardingData)
+        }),
+      updateAccount: (updates = {}) =>
+        request('/auth/me', {
+          method: 'PUT',
+          body: JSON.stringify({
+            ...updates,
+            name: updates.name || updates.fullName
+          })
+        }),
+      deleteAccount: () =>
+        request('/auth/delete-account', {
+          method: 'DELETE'
         })
     },
     pumps: {
@@ -610,6 +633,10 @@ const API = (() => {
         request('/pumps', {
           method: 'POST',
           body: JSON.stringify(pumpData)
+        }),
+      remove: (pumpId) =>
+        request(`/pumps/${pumpId}`, {
+          method: 'DELETE'
         }),
       getSchedules: async (pumpId) => {
         if (pumpId) {
@@ -722,6 +749,9 @@ const API = (() => {
     },
     reports: {
       get: (days = 30) => request(`/reports?days=${encodeURIComponent(days)}`)
+    },
+    fertilizer: {
+      getPrices: () => request('/fertilizer/prices')
     }
   };
 })();

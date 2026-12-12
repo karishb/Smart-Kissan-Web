@@ -18,12 +18,14 @@ const FertilizerView = (() => {
     { key: 'soybean', label: 'Soybean (सोयाबीन)', icon: '🌱', n: 30, p: 60, k: 40, fym: '3 tonnes', stageNote: 'Starter dose at sowing (legume fixes atmospheric nitrogen)' }
   ];
 
-  // Commercial Fertilizers & Subsidized MRP
+  // Commercial Fertilizers & Subsidized MRP (hydrated live from GET /api/fertilizer/prices)
   const FERTILIZERS = {
-    urea: { label: 'Urea (यूरिया)', n: 0.46, p: 0, k: 0, bagKg: 45, price: 266.50 },
-    dap: { label: 'DAP (डीएपी)', n: 0.18, p: 0.46, k: 0, bagKg: 50, price: 1350.00 },
-    mop: { label: 'MOP / Potash (पोटाश)', n: 0, p: 0, k: 0.60, bagKg: 50, price: 1612.00 }
+    urea: { label: 'Urea (यूरिया)', n: 0.46, p: 0, k: 0, bagKg: 45, price: 242.00, asOf: '2018-03-01' },
+    dap: { label: 'DAP (डीएपी)', n: 0.18, p: 0.46, k: 0, bagKg: 50, price: 1350.00, asOf: '2024-12-10' },
+    mop: { label: 'MOP / Potash (पोटाश)', n: 0, p: 0, k: 0.60, bagKg: 50, price: 1612.00, asOf: '2024-12-10' }
   };
+  let pricesLoaded = false;
+  let pricesLive = false;
 
   // Land area conversions to Hectares
   const AREA_CONVERSION = {
@@ -288,7 +290,7 @@ const FertilizerView = (() => {
                   <div class="kpi-info">
                     <div class="kpi-label">Estimated Input Cost</div>
                     <div class="kpi-value" style="color: #7C3AED;">₹${plan.costs.total.toLocaleString()}</div>
-                    <div class="kpi-subtext">At Central Subsidized MRP</div>
+                    <div class="kpi-subtext">${pricesLive ? 'Live data.gov.in MRP' : 'Subsidized MRP Reference'}</div>
                   </div>
                 </div>
               </div>
@@ -394,6 +396,25 @@ const FertilizerView = (() => {
     },
 
     mount() {
+      // Sync live/reference bag rates from backend once per session
+      if (!pricesLoaded && window.API?.fertilizer?.getPrices) {
+        pricesLoaded = true;
+        API.fertilizer.getPrices()
+          .then((res) => {
+            const p = res?.prices;
+            if (!p) return;
+            ['urea', 'dap', 'mop'].forEach((k) => {
+              if (p[k] && Number(p[k].pricePerBag) > 0) {
+                FERTILIZERS[k].price = Number(p[k].pricePerBag);
+                if (p[k].asOf) FERTILIZERS[k].asOf = p[k].asOf;
+              }
+            });
+            pricesLive = Boolean(res?.live);
+            App.refreshView();
+          })
+          .catch(() => {});
+      }
+
       // Crop Selection Buttons
       document.querySelectorAll('.btn-crop-select').forEach(btn => {
         btn.addEventListener('click', (e) => {

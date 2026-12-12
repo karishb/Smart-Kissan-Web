@@ -250,6 +250,7 @@ const WeatherService = (() => {
   return {
     fetchAgroWeather,
     evaluateSprayFeasibility,
+    getFallbackData,
     LOCATION_NAME
   };
 })();
