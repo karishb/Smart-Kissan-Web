@@ -448,6 +448,20 @@ const RegisterView = {
 
           const res = await Auth.register(payload);
 
+          // Persist farm holding name and district/state to backend user_profile
+          if ((farmName || location) && window.API?.auth?.completeOnboarding) {
+            try {
+              await API.auth.completeOnboarding({
+                farmName: farmName || `${name}'s Farm`,
+                locationName: location || null
+              });
+              if (farmName) localStorage.setItem('smartkisan_farm_name', farmName);
+              if (location) localStorage.setItem('smartkisan_location', location);
+            } catch (profileErr) {
+              console.warn('Initial farm profile sync notice:', profileErr.message);
+            }
+          }
+
           window.showToast(`Welcome to SmartKisan, ${res.user.name}! Your farm is now registered.`, 'success');
           window.location.hash = '#/dashboard';
         } catch (err) {
