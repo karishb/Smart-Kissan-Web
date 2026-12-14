@@ -16,10 +16,11 @@ window.showToast = (message, type = 'info', duration = 3500) => {
   if (type === 'error') icon = '⚠️';
   if (type === 'warning') icon = '🔔';
 
+  const safeMsg = typeof window.escapeHtml === 'function' ? window.escapeHtml(message) : String(message ?? '');
   toast.innerHTML = `
     <div style="display:flex; align-items:center; gap:10px;">
       <span style="font-size:16px;">${icon}</span>
-      <span>${message}</span>
+      <span>${safeMsg}</span>
     </div>
     <button type="button" style="background:transparent; color:#9CA3AF; font-size:16px; border:none; cursor:pointer;" onclick="this.parentElement.remove()">✕</button>
   `;

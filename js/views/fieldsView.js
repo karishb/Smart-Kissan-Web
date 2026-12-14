@@ -308,6 +308,7 @@ const FieldsView = {
       }
 
       container.innerHTML = fields.map(field => {
+        const esc = window.escapeHtml || ((v) => String(v ?? ''));
         const cropName = field.crop_name || field.crop || 'Mixed Crop';
         const areaVal = field.area ?? field.area_acres ?? 0;
         const areaUnit = field.area_unit || 'Acres';
@@ -320,13 +321,13 @@ const FieldsView = {
           <div class="dash-panel" style="margin-bottom: 0; background: #FFFFFF; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border); padding: 22px;">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
               <div>
-                <h3 style="font-size: 17px; font-weight: 700; color: var(--text-main);">${field.name}</h3>
+                <h3 style="font-size: 17px; font-weight: 700; color: var(--text-main);">${esc(field.name)}</h3>
                 <div style="font-size: 13px; color: var(--primary); font-weight: 600; margin-top: 2px;">
-                  🌱 ${cropName} <span style="color: var(--text-muted); font-weight: 400;">(${field.variety || 'Standard'})</span>
+                  🌱 ${esc(cropName)} <span style="color: var(--text-muted); font-weight: 400;">(${esc(field.variety || 'Standard')})</span>
                 </div>
               </div>
               <span style="background: var(--primary-50); color: var(--primary); font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: var(--radius-full); border: 1px solid var(--primary-100);">
-                ${areaVal} ${areaUnit}
+                ${esc(areaVal)} ${esc(areaUnit)}
               </span>
             </div>
 
@@ -398,21 +399,23 @@ const FieldsView = {
         return;
       }
 
-      container.innerHTML = crops.map(crop => `
+      container.innerHTML = crops.map(crop => {
+        const esc = window.escapeHtml || ((v) => String(v ?? ''));
+        return `
         <div class="dash-panel" style="margin-bottom: 0; background: #FFFFFF; border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--border); padding: 18px;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
             <div>
-              <h3 style="font-size: 16px; font-weight: 700; color: var(--text-main);">🌾 ${crop.name}</h3>
-              <div style="font-size: 12px; color: var(--text-muted);">${crop.variety || 'Standard Variety'} • ${crop.season || 'Rabi'}</div>
+              <h3 style="font-size: 16px; font-weight: 700; color: var(--text-main);">🌾 ${esc(crop.name)}</h3>
+              <div style="font-size: 12px; color: var(--text-muted);">${esc(crop.variety || 'Standard Variety')} • ${esc(crop.season || 'Rabi')}</div>
             </div>
-            <span class="mode-badge schedule">${String(crop.stage || 'sown').toUpperCase()}</span>
+            <span class="mode-badge schedule">${esc(String(crop.stage || 'sown').toUpperCase())}</span>
           </div>
           <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 10px;">
-            <span>Area: <strong>${crop.area ? crop.area + ' Acres' : 'Unspecified'}</strong></span>
-            <button type="button" class="btn-delete-crop" data-crop-id="${crop.id}" style="background: transparent; color: var(--danger); border: 1px solid #FECACA; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">🗑️ Remove</button>
+            <span>Area: <strong>${crop.area ? esc(crop.area) + ' Acres' : 'Unspecified'}</strong></span>
+            <button type="button" class="btn-delete-crop" data-crop-id="${esc(crop.id)}" style="background: transparent; color: var(--danger); border: 1px solid #FECACA; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">🗑️ Remove</button>
           </div>
         </div>
-      `).join('');
+      `; }).join('');
 
       container.querySelectorAll('.btn-delete-crop').forEach(btn => {
         btn.addEventListener('click', async () => {

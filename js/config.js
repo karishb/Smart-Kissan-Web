@@ -36,3 +36,14 @@ const CONFIG = {
 };
 
 window.CONFIG = CONFIG;
+
+/**
+ * Escapes untrusted strings before rendering inside HTML templates to prevent stored XSS.
+ */
+window.escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');

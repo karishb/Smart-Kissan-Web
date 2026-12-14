@@ -169,6 +169,7 @@ const PumpsView = {
       }
 
       container.innerHTML = pumps.map(pump => {
+        const esc = window.escapeHtml || ((v) => String(v ?? ''));
         const isRunning = pump.status === 'on';
         const modes = ['manual', 'auto', 'timer', 'schedule', 'sensor', 'ai'];
         const currentMode = (pump.mode || 'manual').toLowerCase();
@@ -177,8 +178,8 @@ const PumpsView = {
           <div class="pump-card ${isRunning ? 'running' : ''}" style="background: #FFFFFF; border: 1px solid var(--border); box-shadow: var(--shadow-sm); border-radius: var(--radius-lg); padding: 22px;">
             <div class="pump-card-header" style="margin-bottom: 14px;">
               <div>
-                <div class="pump-name" style="font-size: 17px;">${pump.name}</div>
-                <div class="pump-field" style="margin-top: 3px;">📍 ${pump.location || 'Main Parcel'}</div>
+                <div class="pump-name" style="font-size: 17px;">${esc(pump.name)}</div>
+                <div class="pump-field" style="margin-top: 3px;">📍 ${esc(pump.location || 'Main Parcel')}</div>
               </div>
               <div class="pump-status-indicator">
                 <span class="status-dot ${isRunning ? 'active' : ''}"></span>

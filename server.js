@@ -6,6 +6,8 @@ const { URL } = require('url');
 
 const PORT = process.env.PORT || 3000;
 const BACKEND_TARGET = process.env.BACKEND_API_URL || 'http://66.116.227.217:3001';
+const PUBLIC_ROOT = path.resolve(__dirname);
+const BLOCKED_STATIC_FILES = new Set(['server.js', 'package.json', 'package-lock.json', 'render.yaml']);
 
 const MIME_TYPES = {
   '.html': 'text/html',
@@ -18,8 +20,32 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
+const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://unpkg.com",
+  "style-src 'self' 'unsafe-inline' https://unpkg.com",
+  "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://unpkg.com https:",
+  "connect-src 'self' https://api.open-meteo.com https://rmssystem.in ws: wss:",
+  "font-src 'self' data:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+].join('; ');
+
+const setSecurityHeaders = (res, isHtmlOrDoc = false) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(self)');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (isHtmlOrDoc) {
+    res.setHeader('Content-Security-Policy', CSP_POLICY);
+  }
+};
+
 const server = http.createServer((req, res) => {
-  let reqPath = req.url.split('?')[0];
+  let reqPath = (req.url || '/').split('?')[0];
+
+  setSecurityHeaders(res, true);
 
   // Global CORS headers for API & preflight calls (including PATCH for AI config)
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -34,11 +60,14 @@ const server = http.createServer((req, res) => {
 
   // 1. Live RMS Hardware Telemetry Proxy Endpoint
   if (reqPath === '/api/rms-live') {
-    https.get('https://rmssystem.in/CNP/load.php', {
-      headers: { 'User-Agent': 'SmartKisan-Web/2.0' }
+    const rmsReq = https.get('https://rmssystem.in/CNP/load.php', {
+      headers: { 'User-Agent': 'SmartKisan-Web/2.0' },
+      timeout: 10000
     }, (remoteRes) => {
       let body = '';
-      remoteRes.on('data', chunk => body += chunk);
+      remoteRes.on('data', chunk => {
+        if (body.length < 2 * 1024 * 1024) body += chunk;
+      });
       remoteRes.on('end', () => {
         try {
           const trMatches = body.match(/<tr[^>]*>([\s\S]*?)<\/tr>/gi) || [];
@@ -70,17 +99,21 @@ const server = http.createServer((req, res) => {
           res.end(JSON.stringify({ success: true, count: data.length, rows: data }));
         } catch (parseErr) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ success: false, error: parseErr.message }));
+          res.end(JSON.stringify({ success: false, error: 'Failed to parse RMS telemetry response' }));
         }
       });
-    }).on('error', (err) => {
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: false, error: err.message }));
+    });
+    rmsReq.on('timeout', () => rmsReq.destroy(new Error('RMS upstream timeout')));
+    rmsReq.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, error: 'RMS telemetry upstream unreachable' }));
+      }
     });
     return;
   }
 
-  // 2. Reverse Proxy for Backend APIs (forwards to same API as mobile app: 66.116.227.217:3001)
+  // 2. Reverse Proxy for Backend APIs (forwards to same API as mobile app)
   if (reqPath.startsWith('/api/')) {
     try {
       const targetUrl = new URL(req.url, BACKEND_TARGET);
@@ -93,7 +126,8 @@ const server = http.createServer((req, res) => {
 
       const proxyReq = transport.request(targetUrl, {
         method: req.method,
-        headers: forwardHeaders
+        headers: forwardHeaders,
+        timeout: 15000
       }, (proxyRes) => {
         const mergedHeaders = {
           ...proxyRes.headers,
@@ -105,25 +139,54 @@ const server = http.createServer((req, res) => {
         proxyRes.pipe(res);
       });
 
+      proxyReq.on('timeout', () => proxyReq.destroy(new Error('Upstream timeout')));
       proxyReq.on('error', (err) => {
-        console.warn(`[Proxy Error] Forwarding to ${targetUrl.href} failed:`, err.message);
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Backend API service offline or unreachable', details: err.message }));
+        console.warn('[Proxy Error] Backend forwarding failed:', err.message);
+        if (!res.headersSent) {
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Backend API service temporarily unavailable' }));
+        }
       });
 
       req.pipe(proxyReq);
       return;
     } catch (e) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Proxy request error: ' + e.message }));
+      res.end(JSON.stringify({ error: 'Proxy request failed' }));
       return;
     }
   }
 
-  // 3. Static File Serving
+  // 3. Static File Serving (with traversal & sensitive file blocking)
   if (reqPath === '/') reqPath = '/index.html';
 
-  const filePath = path.join(__dirname, reqPath);
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(reqPath);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad Request');
+    return;
+  }
+
+  const normalizedRel = path.posix.normalize('/' + decodedPath).slice(1);
+  const segments = normalizedRel.split('/').filter(Boolean);
+  const isDotOrServerFile =
+    segments.some((seg) => seg.startsWith('.') || seg === '..') ||
+    BLOCKED_STATIC_FILES.has(normalizedRel.toLowerCase());
+
+  if (isDotOrServerFile) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
+
+  const filePath = path.resolve(PUBLIC_ROOT, normalizedRel);
+  if (filePath !== PUBLIC_ROOT && !filePath.startsWith(PUBLIC_ROOT + path.sep)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
 
   fs.stat(filePath, (err, stats) => {
     if (!err && stats.isFile()) {
@@ -131,15 +194,19 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
       fs.createReadStream(filePath).pipe(res);
     } else {
-      const indexPath = path.join(__dirname, 'index.html');
+      const indexPath = path.join(PUBLIC_ROOT, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html' });
       fs.createReadStream(indexPath).pipe(res);
     }
   });
 });
 
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+server.requestTimeout = 30000;
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`SmartKisan Web Portal running on port ${PORT}`);
-  console.log(`Backend API Proxy target: ${BACKEND_TARGET}`);
+  console.log(`Backend API Proxy configured`);
   console.log(`Access at: http://localhost:${PORT}`);
 });

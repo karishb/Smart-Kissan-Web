@@ -371,16 +371,17 @@ const ReportsView = {
           `;
         } else {
           tbody.innerHTML = pumps.map(p => {
+            const esc = window.escapeHtml || ((v) => String(v ?? ''));
             const isOn = p.status === 'on';
             const lastRunText = p.lastRun ? new Date(p.lastRun).toLocaleString('en-IN') : 'No recorded run';
             return `
               <tr style="border-bottom: 1px solid var(--border);">
-                <td style="padding: 14px 20px; font-weight: 600;">${p.name || p.pumpId}</td>
+                <td style="padding: 14px 20px; font-weight: 600;">${esc(p.name || p.pumpId)}</td>
                 <td style="padding: 14px 16px;">
                   <span class="mode-badge ${isOn ? 'ai' : ''}">${isOn ? 'RUNNING' : 'STANDBY'}</span>
                 </td>
-                <td style="padding: 14px 16px; font-weight: 700; color: var(--primary);">${p.totalHours ?? 0} hrs</td>
-                <td style="padding: 14px 16px; color: var(--text-muted);">${lastRunText}</td>
+                <td style="padding: 14px 16px; font-weight: 700; color: var(--primary);">${esc(p.totalHours ?? 0)} hrs</td>
+                <td style="padding: 14px 16px; color: var(--text-muted);">${esc(lastRunText)}</td>
               </tr>
             `;
           }).join('');
@@ -401,15 +402,18 @@ const ReportsView = {
             </tr>
           `;
         } else {
-          harvBody.innerHTML = this.harvestsList.map(h => `
+          harvBody.innerHTML = this.harvestsList.map(h => {
+            const esc = window.escapeHtml || ((v) => String(v ?? ''));
+            return `
             <tr style="border-bottom: 1px solid var(--border);">
-              <td style="padding: 13px 20px; font-weight: 600;">${h.harvested_on || '--'}</td>
-              <td style="padding: 13px 16px;">🌱 ${h.crop_name}${h.variety ? ` (${h.variety})` : ''}</td>
-              <td style="padding: 13px 16px; font-weight: 700; color: var(--primary);">${h.quantity} ${h.unit || 'qtl'}</td>
-              <td style="padding: 13px 16px;">${h.area ? `${h.area} ${h.area_unit || 'acre'}` : 'N/A'} • ${(h.quality || 'good').toUpperCase()}</td>
+              <td style="padding: 13px 20px; font-weight: 600;">${esc(h.harvested_on || '--')}</td>
+              <td style="padding: 13px 16px;">🌱 ${esc(h.crop_name)}${h.variety ? ` (${esc(h.variety)})` : ''}</td>
+              <td style="padding: 13px 16px; font-weight: 700; color: var(--primary);">${esc(h.quantity)} ${esc(h.unit || 'qtl')}</td>
+              <td style="padding: 13px 16px;">${h.area ? `${esc(h.area)} ${esc(h.area_unit || 'acre')}` : 'N/A'} • ${esc((h.quality || 'good').toUpperCase())}</td>
               <td style="padding: 13px 16px;">${h.yield_per_acre ? `${Number(h.yield_per_acre).toFixed(2)} qtl/acre` : '--'}</td>
             </tr>
-          `).join('');
+          `;
+          }).join('');
         }
       }
 
