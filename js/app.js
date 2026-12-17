@@ -10,7 +10,7 @@ window.showToast = (message, type = 'info', duration = 3500) => {
 
   const toast = document.createElement('div');
   toast.className = `toast ${type}`;
-  
+
   let icon = 'ℹ️';
   if (type === 'success') icon = '✅';
   if (type === 'error') icon = '⚠️';
@@ -67,7 +67,7 @@ const App = (() => {
           else if (u === 'hectare' || u === 'hectares') savedUnit = 'hectares';
           else if (u === 'bigha') savedUnit = 'bigha';
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     const nameInput = document.getElementById('setting-farm-name');
@@ -116,7 +116,7 @@ const App = (() => {
         await API.auth.updateProfile({ farmName, sizeUnit: apiUnit, language: I18N.getLang() });
       } catch (err) {
         if (err.status === 404) {
-          await API.auth.completeOnboarding({ farmName, sizeUnit: apiUnit, language: I18N.getLang() }).catch(() => {});
+          await API.auth.completeOnboarding({ farmName, sizeUnit: apiUnit, language: I18N.getLang() }).catch(() => { });
         }
       }
     }
@@ -528,6 +528,88 @@ const App = (() => {
     openFarmSettings,
     closeFarmSettings,
     toggleTheme
+  };
+})();
+
+// P0 Audio-Visual Critical & Theft Siren Alert Overlay
+window.triggerCriticalAlertModal = (() => {
+  let activeAlertId = null;
+  let sirenInterval = null;
+
+  const stopSiren = () => {
+    if (sirenInterval) {
+      clearInterval(sirenInterval);
+      sirenInterval = null;
+    }
+  };
+
+  const playSirenPulse = () => {
+    if (localStorage.getItem('smartkisan_audio_alerts') === 'false') return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [0, 0.25].forEach((off) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(off === 0 ? 920 : 680, now + off);
+        gain.gain.setValueAtTime(0.08, now + off);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + off + 0.2);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + off);
+        osc.stop(now + off + 0.21);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 600);
+    } catch (_) {}
+  };
+
+  return (alert) => {
+    if (!alert || !alert.id || activeAlertId === alert.id) return;
+    activeAlertId = alert.id;
+
+    let overlay = document.getElementById('sk-critical-siren-modal');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'sk-critical-siren-modal';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(127,29,29,0.88);display:flex;align-items:center;justify-content:center;padding:20px;';
+      document.body.appendChild(overlay);
+    }
+
+    const esc = window.escapeHtml || ((v) => String(v ?? ''));
+    overlay.innerHTML = `
+      <div style="background:#FFFFFF;border:3px solid #DC2626;border-radius:16px;max-width:460px;width:100%;padding:26px;box-shadow:0 24px 48px rgba(0,0,0,0.4);text-align:center;">
+        <div style="font-size:44px;margin-bottom:8px;">🚨</div>
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#DC2626;margin-bottom:6px;">
+          CRITICAL HARDWARE / SECURITY ALERT
+        </div>
+        <h2 style="margin:0 0 10px;font-size:20px;color:#111827;">${esc(alert.title || 'Critical Pump Alert')}</h2>
+        <p style="margin:0 0 20px;font-size:14px;color:#374151;line-height:1.5;">${esc(alert.message || 'Immediate inspection required.')}</p>
+        <button type="button" id="btn-ack-critical-siren" style="width:100%;padding:12px 18px;border:none;border-radius:10px;background:#DC2626;color:#FFFFFF;font-weight:700;font-size:14px;cursor:pointer;">
+          Acknowledge &amp; Silence Siren
+        </button>
+      </div>
+    `;
+    overlay.style.display = 'flex';
+    playSirenPulse();
+    stopSiren();
+    sirenInterval = setInterval(playSirenPulse, 2500);
+
+    const ackBtn = document.getElementById('btn-ack-critical-siren');
+    if (ackBtn) {
+      ackBtn.onclick = async () => {
+        stopSiren();
+        overlay.style.display = 'none';
+        try {
+          if (window.API?.pumps?.acknowledgeAlert) {
+            await API.pumps.acknowledgeAlert(alert.id);
+          }
+        } catch (_) {}
+        activeAlertId = null;
+      };
+    }
   };
 })();
 

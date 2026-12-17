@@ -1,3 +1,4 @@
+
 /**
  * SmartKisan Web Platform - API Client
  * Robust REST client with automatic authentication headers, state synchronization & demo fallback
@@ -425,6 +426,72 @@ const API = (() => {
       return { message: 'Schedule removed successfully' };
     }
 
+    // Power Health, Alerts, Timer & Telemetry fallbacks
+    if (endpoint === '/pumps/power/summary' && method === 'GET') {
+      const pumps = mockState.pumps.map(p => ({
+        id: p.id,
+        name: p.name,
+        status: p.status,
+        power_available: p.power_available ?? true,
+        voltage_v: p.voltage_v ?? 412,
+        phase_r: p.phase_r ?? true,
+        phase_y: p.phase_y ?? true,
+        phase_b: p.phase_b ?? true,
+        single_phasing: p.single_phasing ?? false,
+        min_safe_voltage: p.min_safe_voltage ?? 380,
+        max_safe_voltage: p.max_safe_voltage ?? 440,
+        timer_status: p.timer_status || 'idle',
+        timer_remaining_sec: p.timer_remaining_sec || 0,
+        timer_total_sec: p.timer_total_sec || 0
+      }));
+      return {
+        powerSummary: {
+          electricityAvailable: pumps.every(p => p.power_available !== false),
+          anySinglePhasing: pumps.some(p => p.single_phasing === true),
+          averageVoltage: 412,
+          activeAlertCount: (mockState.alerts || []).filter(a => !a.acknowledged).length,
+          pumps
+        },
+        alerts: (mockState.alerts || []).filter(a => !a.acknowledged)
+      };
+    }
+
+    if (endpoint === '/pumps/alerts/active' && method === 'GET') {
+      const active = (mockState.alerts || []).filter(a => !a.acknowledged);
+      return { alerts: active, count: active.length };
+    }
+
+    if (endpoint.startsWith('/pumps/alerts/') && endpoint.endsWith('/acknowledge') && method === 'POST') {
+      const alertId = endpoint.split('/')[3];
+      const alert = (mockState.alerts || []).find(a => a.id === alertId);
+      if (alert) alert.acknowledged = true;
+      return { alert, message: 'Alert acknowledged' };
+    }
+
+    if (endpoint.startsWith('/pumps/') && endpoint.endsWith('/timer')) {
+      const pumpId = endpoint.split('/')[2];
+      const pump = mockState.pumps.find(p => p.id === pumpId);
+      if (method === 'POST' && pump) {
+        const body = JSON.parse(options.body || '{}');
+        const dur = Number(body.duration || 1800);
+        pump.status = 'on';
+        pump.mode = 'timer';
+        pump.timer_status = 'running';
+        pump.timer_total_sec = dur;
+        pump.timer_remaining_sec = dur;
+        return {
+          pump,
+          timer: { totalSec: dur, remainingSec: dur, status: 'running', resumeOnPowerCut: true }
+        };
+      }
+      if (method === 'DELETE' && pump) {
+        pump.status = 'off';
+        pump.timer_status = 'idle';
+        pump.timer_remaining_sec = 0;
+        return { pump, message: 'Timer cancelled' };
+      }
+    }
+
     // Fields List
     if (endpoint === '/fields' && method === 'GET') {
       return {
@@ -637,6 +704,23 @@ const API = (() => {
       remove: (pumpId) =>
         request(`/pumps/${pumpId}`, {
           method: 'DELETE'
+        }),
+      getPowerSummary: () => request('/pumps/power/summary'),
+      getActiveAlerts: () => request('/pumps/alerts/active'),
+      acknowledgeAlert: (alertId) =>
+        request(`/pumps/alerts/${alertId}/acknowledge`, { method: 'POST' }),
+      startTimer: (pumpId, durationSeconds, resumeOnPowerCut = true) =>
+        request(`/pumps/${pumpId}/timer`, {
+          method: 'POST',
+          body: JSON.stringify({ duration: durationSeconds, resumeOnPowerCut })
+        }),
+      getTimer: (pumpId) => request(`/pumps/${pumpId}/timer`),
+      cancelTimer: (pumpId) =>
+        request(`/pumps/${pumpId}/timer`, { method: 'DELETE' }),
+      sendTelemetry: (pumpId, telemetry) =>
+        request(`/pumps/${pumpId}/telemetry`, {
+          method: 'POST',
+          body: JSON.stringify(telemetry)
         }),
       getSchedules: async (pumpId) => {
         if (pumpId) {

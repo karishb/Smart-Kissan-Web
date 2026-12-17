@@ -45,6 +45,25 @@ const DashboardView = {
         </div>
       </div>
 
+      <!-- Electricity & 3-Phase Safety Banner (P0 Hardware Telemetry) -->
+      <div id="dash-power-grid-banner" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 20px; border-radius: 12px; margin-bottom: 18px; background: #ECFDF5; border: 1px solid #A7F3D0;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span id="dash-power-icon" style="font-size: 22px;">⚡</span>
+          <div>
+            <div id="dash-power-title" style="font-weight: 700; font-size: 14px; color: #065F46;">Electricity Available • Safe 3-Phase Supply</div>
+            <div id="dash-power-sub" style="font-size: 12px; color: #047857;">Checking live voltage &amp; R-Y-B phases...</div>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div id="dash-phase-pills" style="display: flex; gap: 6px; font-size: 11px; font-weight: 700;">
+            <span style="padding: 4px 8px; border-radius: 999px; background: #D1FAE5; color: #065F46;">R: OK</span>
+            <span style="padding: 4px 8px; border-radius: 999px; background: #D1FAE5; color: #065F46;">Y: OK</span>
+            <span style="padding: 4px 8px; border-radius: 999px; background: #D1FAE5; color: #065F46;">B: OK</span>
+          </div>
+          <a href="#/pumps" class="btn-nav-secondary" style="padding: 6px 12px; font-size: 12px; text-decoration: none;">Manage Timers &amp; Pumps →</a>
+        </div>
+      </div>
+
       <!-- AI Precision Advisory Quick Callout Banner -->
       <div class="ai-dashboard-callout">
         <div class="ai-callout-content">
@@ -258,6 +277,7 @@ const DashboardView = {
   async mount() {
     this.initMap();
     await this.loadDashboardData();
+    await this.loadPowerBanner();
     await this.loadLiveWeather();
 
     // Refresh telemetry button
@@ -315,7 +335,83 @@ const DashboardView = {
     // Auto sync every 30 seconds
     this.refreshTimer = setInterval(() => {
       this.loadDashboardData(true);
+      this.loadPowerBanner();
     }, 30000);
+  },
+
+  async loadPowerBanner() {
+    const banner = document.getElementById('dash-power-grid-banner');
+    const titleEl = document.getElementById('dash-power-title');
+    const subEl = document.getElementById('dash-power-sub');
+    const iconEl = document.getElementById('dash-power-icon');
+    const pillsEl = document.getElementById('dash-phase-pills');
+    if (!banner || !window.API?.pumps?.getPowerSummary) return;
+
+    try {
+      const res = await API.pumps.getPowerSummary();
+      const ps = res?.powerSummary;
+      if (!ps) return;
+
+      const primary = (ps.pumps || [])[0] || {};
+      const powerOk = ps.electricityAvailable !== false;
+      const singlePh = ps.anySinglePhasing === true;
+      const v = ps.averageVoltage ?? primary.voltage_v;
+      const pausedCount = (ps.pumps || []).filter((p) => p.timer_status === 'paused_power_cut').length;
+
+      if (!powerOk) {
+        banner.style.background = '#FEF2F2';
+        banner.style.borderColor = '#FECACA';
+        if (iconEl) iconEl.textContent = '🔌';
+        if (titleEl) {
+          titleEl.style.color = '#991B1B';
+          titleEl.textContent = 'POWER CUT DETECTED — Electricity Unavailable';
+        }
+        if (subEl) {
+          subEl.style.color = '#B91C1C';
+          subEl.textContent = pausedCount > 0
+            ? `${pausedCount} active timer(s) paused cleanly — will auto-resume remaining minutes when power returns.`
+            : 'Automated safety gate is holding pump starts until stable power returns.';
+        }
+      } else if (singlePh) {
+        banner.style.background = '#FFFBEB';
+        banner.style.borderColor = '#FDE68A';
+        if (iconEl) iconEl.textContent = '⚠️';
+        if (titleEl) {
+          titleEl.style.color = '#92400E';
+          titleEl.textContent = 'SINGLE PHASING WARNING — Motor Protection Active';
+        }
+        if (subEl) {
+          subEl.style.color = '#B45309';
+          subEl.textContent = `Line Voltage: ${v != null ? `${v}V` : 'N/A'} • Pump start blocked to prevent winding burnout.`;
+        }
+      } else {
+        banner.style.background = '#ECFDF5';
+        banner.style.borderColor = '#A7F3D0';
+        if (iconEl) iconEl.textContent = '⚡';
+        if (titleEl) {
+          titleEl.style.color = '#065F46';
+          titleEl.textContent = `Electricity Available${v != null ? ` • ${v}V Line Supply` : ''}`;
+        }
+        if (subEl) {
+          subEl.style.color = '#047857';
+          const minV = primary.min_safe_voltage ?? 380;
+          const maxV = primary.max_safe_voltage ?? 440;
+          subEl.textContent = `Safe Operating Window (${minV}V–${maxV}V) • Auto Dry-Run & Power-Cut Resume Armed`;
+        }
+      }
+
+      if (pillsEl) {
+        const pr = primary.phase_r !== false && powerOk;
+        const py = primary.phase_y !== false && powerOk;
+        const pb = primary.phase_b !== false && powerOk;
+        const pill = (lbl, ok) => `<span style="padding: 4px 8px; border-radius: 999px; background: ${ok ? '#D1FAE5' : '#FEE2E2'}; color: ${ok ? '#065F46' : '#991B1B'};">${lbl}: ${ok ? 'OK' : 'OFF'}</span>`;
+        pillsEl.innerHTML = pill('R', pr) + pill('Y', py) + pill('B', pb);
+      }
+
+      if (Array.isArray(res.alerts) && res.alerts.length > 0 && typeof window.triggerCriticalAlertModal === 'function') {
+        window.triggerCriticalAlertModal(res.alerts[0]);
+      }
+    } catch (_) {}
   },
 
   async loadLiveWeather(forceRefresh = false) {

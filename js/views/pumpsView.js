@@ -119,9 +119,53 @@ const PumpsView = {
                   <input type="text" class="form-input" id="add-pump-location" placeholder="e.g. North Parcel A" required />
                 </div>
               </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                <div class="form-group">
+                  <label class="form-label">Min Safe Voltage (V)</label>
+                  <input type="number" class="form-input" id="add-pump-min-v" value="380" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Max Safe Voltage (V)</label>
+                  <input type="number" class="form-input" id="add-pump-max-v" value="440" required />
+                </div>
+              </div>
               <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 10px;">
                 <button type="button" class="btn-outline" style="width: auto; padding: 10px 18px;" onclick="document.getElementById('modal-add-pump').style.display='none'">Cancel</button>
                 <button type="submit" class="btn-primary" style="width: auto; padding: 10px 22px;">Register Pump</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Modal: Power-Cut-Resilient Pump Timer -->
+        <div class="modal-backdrop" id="modal-pump-timer" style="display: none;">
+          <div class="modal-card" style="max-width: 440px;">
+            <div class="modal-header">
+              <h3 id="timer-modal-title">⏱️ Set Power-Cut Safe Timer</h3>
+              <button type="button" class="btn-close-modal" id="btn-close-timer-modal">✕</button>
+            </div>
+            <form id="form-pump-timer" style="padding: 22px;">
+              <input type="hidden" id="timer-pump-id" />
+              <p style="font-size: 13px; color: var(--text-muted); margin-top: 0;">
+                If electricity fails mid-run (e.g., after 10 min of a 30 min timer), the timer pauses automatically and finishes the remaining 20 min once power stabilizes.
+              </p>
+              <div style="display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap;">
+                <button type="button" class="map-filter-chip btn-timer-preset" data-mins="15">15 Mins</button>
+                <button type="button" class="map-filter-chip btn-timer-preset active" data-mins="30">30 Mins</button>
+                <button type="button" class="map-filter-chip btn-timer-preset" data-mins="60">1 Hour</button>
+                <button type="button" class="map-filter-chip btn-timer-preset" data-mins="120">2 Hours</button>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Run Duration (Minutes)</label>
+                <input type="number" min="1" max="1440" id="timer-duration-mins" class="form-input" value="30" required />
+              </div>
+              <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 18px; cursor: pointer;">
+                <input type="checkbox" id="timer-resume-check" checked />
+                <span>Auto-resume remaining minutes after rural power cut</span>
+              </label>
+              <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button type="button" class="btn-outline" id="btn-cancel-timer-modal" style="width: auto; padding: 9px 16px;">Cancel</button>
+                <button type="submit" class="btn-primary" style="width: auto; padding: 9px 20px;">Start Safe Timer</button>
               </div>
             </form>
           </div>
@@ -173,10 +217,19 @@ const PumpsView = {
         const isRunning = pump.status === 'on';
         const modes = ['manual', 'auto', 'timer', 'schedule', 'sensor', 'ai'];
         const currentMode = (pump.mode || 'manual').toLowerCase();
+        const powerOk = pump.power_available !== false;
+        const singlePh = pump.single_phasing === true;
+        const voltVal = pump.voltage_v != null ? `${pump.voltage_v}V` : 'Normal';
+        const pR = pump.phase_r !== false && powerOk;
+        const pY = pump.phase_y !== false && powerOk;
+        const pB = pump.phase_b !== false && powerOk;
+        const tStatus = pump.timer_status || 'idle';
+        const tRemSec = Number(pump.timer_remaining_sec || 0);
+        const tRemMins = Math.ceil(tRemSec / 60);
 
         return `
-          <div class="pump-card ${isRunning ? 'running' : ''}" style="background: #FFFFFF; border: 1px solid var(--border); box-shadow: var(--shadow-sm); border-radius: var(--radius-lg); padding: 22px;">
-            <div class="pump-card-header" style="margin-bottom: 14px;">
+          <div class="pump-card ${isRunning ? 'running' : ''}" style="background: #FFFFFF; border: 1px solid ${!powerOk || singlePh ? '#FCA5A5' : 'var(--border)'}; box-shadow: var(--shadow-sm); border-radius: var(--radius-lg); padding: 22px;">
+            <div class="pump-card-header" style="margin-bottom: 10px;">
               <div>
                 <div class="pump-name" style="font-size: 17px;">${esc(pump.name)}</div>
                 <div class="pump-field" style="margin-top: 3px;">📍 ${esc(pump.location || 'Main Parcel')}</div>
@@ -186,6 +239,25 @@ const PumpsView = {
                 <span style="font-size: 13px; font-weight: 600;">${isRunning ? 'Running' : 'Standby'}</span>
               </div>
             </div>
+
+            <!-- Electrical Health & 3-Phase Safety Strip -->
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; margin-bottom: 12px; background: ${!powerOk || singlePh ? '#FEF2F2' : '#F0FDF4'}; border: 1px solid ${!powerOk || singlePh ? '#FECACA' : '#BBF7D0'}; font-size: 11px;">
+              <span style="font-weight: 700; color: ${!powerOk || singlePh ? '#991B1B' : '#166534'};">
+                ${!powerOk ? '🔌 Power Cut' : (singlePh ? '⚠️ Single Phasing' : `⚡ Power OK (${esc(voltVal)})`)}
+              </span>
+              <div style="display: flex; gap: 4px; font-weight: 700;">
+                <span style="padding: 2px 6px; border-radius: 4px; background: ${pR ? '#DCFCE7' : '#FEE2E2'}; color: ${pR ? '#166534' : '#991B1B'};">R</span>
+                <span style="padding: 2px 6px; border-radius: 4px; background: ${pY ? '#DCFCE7' : '#FEE2E2'}; color: ${pY ? '#166534' : '#991B1B'};">Y</span>
+                <span style="padding: 2px 6px; border-radius: 4px; background: ${pB ? '#DCFCE7' : '#FEE2E2'}; color: ${pB ? '#166534' : '#991B1B'};">B</span>
+              </div>
+            </div>
+
+            ${(tStatus === 'running' || tStatus === 'paused_power_cut') && tRemSec > 0 ? `
+              <div style="background: ${tStatus === 'paused_power_cut' ? '#FEF3C7' : '#EFF6FF'}; border: 1px solid ${tStatus === 'paused_power_cut' ? '#FDE68A' : '#BFDBFE'}; padding: 7px 12px; border-radius: var(--radius-sm); font-size: 12px; color: ${tStatus === 'paused_power_cut' ? '#92400E' : '#1E40AF'}; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
+                <span>${tStatus === 'paused_power_cut' ? `⏸️ Power Cut: <strong>${tRemMins}m</strong> saved (auto-resumes)` : `⏱️ Timer Active: <strong>${tRemMins}m</strong> left`}</span>
+                <button type="button" class="btn-cancel-pump-timer" data-pump-id="${esc(pump.id)}" style="background: transparent; border: none; color: #DC2626; font-weight: 700; cursor: pointer; font-size: 11px;">Cancel</button>
+              </div>
+            ` : ''}
 
             <!-- Operating Mode Selector -->
             <div style="margin-bottom: 16px;">
@@ -230,16 +302,25 @@ const PumpsView = {
             ` : ''}
 
             <!-- Card Actions -->
-            <div class="pump-card-footer" style="padding-top: 10px; border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: center; justify-content: space-between;">
-              <div style="display: flex; gap: 8px; align-items: center;">
-                <a href="#/schedules" class="btn-nav-secondary" style="padding: 8px 14px; text-decoration: none;">
-                  📅 Manage Schedule
+            <div class="pump-card-footer" style="padding-top: 10px; border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
+              <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                <a href="#/schedules" class="btn-nav-secondary" style="padding: 8px 11px; text-decoration: none; font-size: 12px;">
+                  📅 Schedule
                 </a>
                 <button
                   type="button"
+                  class="btn-nav-secondary btn-open-timer"
+                  data-pump-id="${esc(pump.id)}"
+                  data-pump-name="${esc(pump.name)}"
+                  style="padding: 8px 11px; font-size: 12px;"
+                >
+                  ⏱️ Timer
+                </button>
+                <button
+                  type="button"
                   class="btn-nav-secondary btn-delete-pump"
-                  data-pump-id="${pump.id}"
-                  data-pump-name="${pump.name}"
+                  data-pump-id="${esc(pump.id)}"
+                  data-pump-name="${esc(pump.name)}"
                   title="Remove Pump"
                   style="padding: 8px 10px; color: #DC2626; border-color: #FECACA; background: #FEF2F2;"
                 >
@@ -299,6 +380,31 @@ const PumpsView = {
         });
       });
 
+      // Bind Open Timer & Cancel Timer Buttons
+      container.querySelectorAll('.btn-open-timer').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const modal = document.getElementById('modal-pump-timer');
+          const idInput = document.getElementById('timer-pump-id');
+          const title = document.getElementById('timer-modal-title');
+          if (idInput) idInput.value = btn.getAttribute('data-pump-id');
+          if (title) title.textContent = `⏱️ Safe Timer — ${btn.getAttribute('data-pump-name') || 'Pump'}`;
+          if (modal) modal.style.display = 'flex';
+        });
+      });
+
+      container.querySelectorAll('.btn-cancel-pump-timer').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const pumpId = btn.getAttribute('data-pump-id');
+          try {
+            await API.pumps.cancelTimer(pumpId);
+            window.showToast('Timer cancelled and pump turned off.', 'info');
+            await this.loadPumps(filter);
+          } catch (err) {
+            window.showToast(`Failed to cancel timer: ${err.message}`, 'error');
+          }
+        });
+      });
+
       // Bind Delete Pump Buttons
       container.querySelectorAll('.btn-delete-pump').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -352,6 +458,8 @@ const PumpsView = {
         const hp = document.getElementById('add-pump-hp').value;
         const flow = document.getElementById('add-pump-flow').value;
         const location = document.getElementById('add-pump-location').value.trim();
+        const minSafeVoltage = Number(document.getElementById('add-pump-min-v')?.value || 380);
+        const maxSafeVoltage = Number(document.getElementById('add-pump-max-v')?.value || 440);
 
         try {
           await API.pumps.addPump({
@@ -360,6 +468,8 @@ const PumpsView = {
             powerRating: hp,
             flowRate: flow,
             location,
+            minSafeVoltage,
+            maxSafeVoltage,
             mode: 'manual'
           });
           window.showToast(`Pump "${name}" added successfully!`, 'success');
@@ -368,6 +478,41 @@ const PumpsView = {
           await this.loadPumps();
         } catch (err) {
           window.showToast(`Failed to add pump: ${err.message}`, 'error');
+        }
+      });
+    }
+
+    // Bind Power-Cut-Resilient Timer Modal
+    const timerModal = document.getElementById('modal-pump-timer');
+    const closeTimerBtn = document.getElementById('btn-close-timer-modal');
+    const cancelTimerBtn = document.getElementById('btn-cancel-timer-modal');
+    const timerForm = document.getElementById('form-pump-timer');
+
+    if (closeTimerBtn && timerModal) closeTimerBtn.addEventListener('click', () => { timerModal.style.display = 'none'; });
+    if (cancelTimerBtn && timerModal) cancelTimerBtn.addEventListener('click', () => { timerModal.style.display = 'none'; });
+
+    document.querySelectorAll('.btn-timer-preset').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.btn-timer-preset').forEach((c) => c.classList.remove('active'));
+        chip.classList.add('active');
+        const minsInput = document.getElementById('timer-duration-mins');
+        if (minsInput) minsInput.value = chip.getAttribute('data-mins');
+      });
+    });
+
+    if (timerForm) {
+      timerForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pumpId = document.getElementById('timer-pump-id')?.value;
+        const mins = Number(document.getElementById('timer-duration-mins')?.value || 30);
+        const resume = document.getElementById('timer-resume-check')?.checked !== false;
+        try {
+          await API.pumps.startTimer(pumpId, Math.round(mins * 60), resume);
+          window.showToast(`Safe timer started for ${mins} min${resume ? ' (auto-resumes after power cut)' : ''}`, 'success');
+          if (timerModal) timerModal.style.display = 'none';
+          await this.loadPumps();
+        } catch (err) {
+          window.showToast(`Cannot start timer: ${err.message}`, 'error');
         }
       });
     }
