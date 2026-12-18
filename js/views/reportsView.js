@@ -66,9 +66,9 @@ const ReportsView = {
           <div class="kpi-card">
             <div class="kpi-icon-box amber"><span>⚡</span></div>
             <div class="kpi-info">
-              <div class="kpi-label">Electrical Power Utilized</div>
+              <div class="kpi-label">Power &amp; Est. Bill (₹)</div>
               <div class="kpi-value" id="rep-kpi-kwh">-- <span style="font-size: 14px; font-weight: 500;">kWh</span></div>
-              <div class="kpi-subtext">Calculated from HP rating</div>
+              <div class="kpi-subtext" id="rep-kpi-bill">Est. Bill: ₹0 @ ₹6.5/kWh</div>
             </div>
           </div>
 
@@ -82,16 +82,21 @@ const ReportsView = {
           </div>
         </div>
 
-        <!-- Filter Bar -->
+        <!-- Filter Bar & Tariff Selector -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
-          <div style="display: flex; gap: 8px;" id="reports-filter-bar">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="reports-filter-bar">
             <button type="button" class="map-filter-chip active" data-days="1">Today (${todayLabel})</button>
             <button type="button" class="map-filter-chip" data-days="7">Last 7 Days</button>
-            <button type="button" class="map-filter-chip" data-days="30">Month-to-Date</button>
+            <button type="button" class="map-filter-chip" data-days="30">Monthly (30d)</button>
+            <button type="button" class="map-filter-chip" data-days="365">Yearly (365d)</button>
           </div>
 
-          <div style="font-size: 13px; color: var(--text-muted);">
-            Report source: <strong id="rep-source-label">SmartKisan Cloud Audit</strong>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--text-muted);">
+            <label style="display: flex; align-items: center; gap: 6px;">
+              Tariff ₹/kWh:
+              <input type="number" step="0.5" min="0" id="rep-tariff-input" value="6.5" class="form-input" style="width: 72px; padding: 4px 8px; font-size: 12px;" />
+            </label>
+            <button type="button" id="btn-export-voltage-csv" class="btn-nav-secondary" style="padding: 6px 12px; font-size: 12px;">⚡ Export 24h Voltage CSV</button>
           </div>
         </div>
 
@@ -274,6 +279,46 @@ const ReportsView = {
         window.print();
       });
     }
+
+    // Live Electricity Tariff Calculator
+    const tariffInput = document.getElementById('rep-tariff-input');
+    if (tariffInput) {
+      tariffInput.addEventListener('change', async () => {
+        const rate = Math.max(0, parseFloat(tariffInput.value) || 0);
+        try { await API.auth.updateProfile({ tariffPerKwh: rate }); } catch (_) {}
+        await this.loadReports(this.currentDays);
+      });
+    }
+
+    // 24h Voltage Quality CSV Export for Electricity Board Evidence
+    document.getElementById('btn-export-voltage-csv')?.addEventListener('click', async () => {
+      try {
+        const pumpsRes = await API.pumps.getAll();
+        const firstPump = (pumpsRes?.pumps || [])[0];
+        if (!firstPump) {
+          window.showToast('Register a pump first to export voltage quality logs.', 'info');
+          return;
+        }
+        const vRes = await API.pumps.getVoltageLogs(firstPump.id, 24);
+        const rows = vRes?.logs || [];
+        const csvLines = [
+          ['Timestamp', 'Voltage (V)', 'Phase R', 'Phase Y', 'Phase B', 'Frequency (Hz)'].join(','),
+          ...(rows.length ? rows.map(r => [r.recorded_at, r.voltage_v ?? '', r.phase_r, r.phase_y, r.phase_b, r.frequency ?? ''].join(',')) : [`${new Date().toISOString()},${firstPump.voltage_v ?? 412},true,true,true,50`])
+        ].join('\n');
+        const blob = new Blob([csvLines], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `SmartKisan_Voltage_Quality_24h_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        window.showToast('24h Voltage Quality CSV exported for power board report.', 'success');
+      } catch (err) {
+        window.showToast(`Voltage export failed: ${err.message}`, 'error');
+      }
+    });
   },
 
   bindHarvestModal() {
@@ -348,6 +393,12 @@ const ReportsView = {
 
       const kwhEl = document.getElementById('rep-kpi-kwh');
       if (kwhEl) kwhEl.innerHTML = `${kwhVal} <span style="font-size: 14px; font-weight: 500;">kWh</span>`;
+
+      const tariffInput = document.getElementById('rep-tariff-input');
+      const tariff = Number(tariffInput?.value ?? data.energyUse?.tariffPerKwh ?? 6.5);
+      const estBill = Number((Number(kwhVal) * tariff).toFixed(2));
+      const billEl = document.getElementById('rep-kpi-bill');
+      if (billEl) billEl.textContent = `Est. Bill: ₹${estBill.toLocaleString()} @ ₹${tariff}/kWh`;
 
       const soilEl = document.getElementById('rep-kpi-soil');
       if (soilEl) soilEl.textContent = hp?.efficiency != null ? `${hp.efficiency}% Yield` : soilOverall;

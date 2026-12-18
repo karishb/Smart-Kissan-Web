@@ -3,7 +3,7 @@
  * Ensures seamless offline operation in rural agricultural belts with intermittent cellular coverage.
  */
 
-const CACHE_NAME = 'smartkisan-pwa-v2.2';
+const CACHE_NAME = 'smartkisan-pwa-v2.3';
 const ASSETS_TO_CACHE = [
   './',
   'index.html',
@@ -31,6 +31,7 @@ const ASSETS_TO_CACHE = [
   'js/views/fertilizerView.js',
   'js/views/schemesView.js',
   'js/views/guidesView.js',
+  'js/views/accountView.js',
   'icons/icon-192.png',
   'icons/icon-512.png'
 ];

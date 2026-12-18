@@ -20,7 +20,8 @@ const Router = (() => {
     '#/logs': { view: RmsLogsView, isProtected: false },
     '#/fertilizer': { view: FertilizerView, isProtected: false },
     '#/schemes': { view: SchemesView, isProtected: false },
-    '#/guides': { view: GuidesView, isProtected: false }
+    '#/guides': { view: GuidesView, isProtected: false },
+    '#/account': { view: AccountView, isProtected: true }
   };
 
   const getRoute = () => {

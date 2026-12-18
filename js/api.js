@@ -609,6 +609,29 @@ const API = (() => {
       mockState.crops = (mockState.crops || []).filter(c => c.id !== cropId);
       return { success: true, id: cropId };
     }
+    if (endpoint === '/pump-groups' && method === 'GET') {
+      return { groups: mockState.pumpGroups || [], count: (mockState.pumpGroups || []).length };
+    }
+    if (endpoint === '/pump-groups' && method === 'POST') {
+      const body = JSON.parse(options.body || '{}');
+      const grp = { id: 'grp-' + Date.now(), name: body.name || 'Pump Group', pumpIds: body.pumpIds || [] };
+      if (!mockState.pumpGroups) mockState.pumpGroups = [];
+      mockState.pumpGroups.unshift(grp);
+      return { group: grp };
+    }
+    if (endpoint === '/farm-tasks' && method === 'GET') {
+      return { tasks: mockState.farmTasks || [], count: (mockState.farmTasks || []).length };
+    }
+    if (endpoint === '/farm-tasks' && method === 'POST') {
+      const body = JSON.parse(options.body || '{}');
+      const t = { id: 'task-' + Date.now(), title: body.title, category: body.category || 'irrigation', status: 'active', priority: body.priority || 'medium', due_date: body.dueDate || null };
+      if (!mockState.farmTasks) mockState.farmTasks = [];
+      mockState.farmTasks.unshift(t);
+      return { task: t };
+    }
+    if (endpoint === '/pumps/service/status' && method === 'GET') {
+      return { services: mockState.pumps.map(p => ({ pumpId: p.id, pumpName: p.name, totalRunHours: Number(((p.total_run_time_sec || 0) / 3600).toFixed(1)), hoursSinceService: Number(((p.total_run_time_sec || 0) / 3600).toFixed(1)), serviceIntervalHours: 500, serviceDue: false, pctUsed: 1 })), dueCount: 0 };
+    }
     if (endpoint === '/fertilizer/prices' && method === 'GET') {
       return {
         prices: {
@@ -681,7 +704,27 @@ const API = (() => {
       deleteAccount: () =>
         request('/auth/delete-account', {
           method: 'DELETE'
-        })
+        }),
+      changePassword: (currentPassword, newPassword) =>
+        request('/auth/change-password', {
+          method: 'POST',
+          body: JSON.stringify({ currentPassword, newPassword })
+        }),
+      logoutAll: () =>
+        request('/auth/logout-all', { method: 'POST' }),
+      getOperators: () => request('/profile/operators'),
+      addOperator: (data) =>
+        request('/profile/operators', {
+          method: 'POST',
+          body: JSON.stringify(data)
+        }),
+      updateOperator: (id, data) =>
+        request(`/profile/operators/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(data)
+        }),
+      removeOperator: (id) =>
+        request(`/profile/operators/${id}`, { method: 'DELETE' })
     },
     pumps: {
       getAll: () => request('/pumps'),
@@ -721,6 +764,41 @@ const API = (() => {
         request(`/pumps/${pumpId}/telemetry`, {
           method: 'POST',
           body: JSON.stringify(telemetry)
+        }),
+      startCyclic: (pumpId, onMins = 20, offMins = 40) =>
+        request(`/pumps/${pumpId}/cyclic`, {
+          method: 'POST',
+          body: JSON.stringify({ onMins, offMins })
+        }),
+      stopCyclic: (pumpId) =>
+        request(`/pumps/${pumpId}/cyclic`, { method: 'DELETE' }),
+      getServiceStatus: () => request('/pumps/service/status'),
+      resetService: (pumpId, intervalHours = 500) =>
+        request(`/pumps/${pumpId}/service-reset`, {
+          method: 'POST',
+          body: JSON.stringify({ intervalHours })
+        }),
+      setGeofence: (pumpId, data) =>
+        request(`/pumps/${pumpId}/geofence`, {
+          method: 'POST',
+          body: JSON.stringify(data)
+        }),
+      getVoltageLogs: (pumpId, hours = 24) =>
+        request(`/pumps/${pumpId}/voltage-logs?hours=${encodeURIComponent(hours)}`),
+      updateWaterReach: (pumpId, data) =>
+        request(`/pumps/${pumpId}/water-reach`, {
+          method: 'POST',
+          body: JSON.stringify(data)
+        }),
+      checkWeatherSkip: (data = {}) =>
+        request('/pumps/weather/skip-check', {
+          method: 'POST',
+          body: JSON.stringify(data)
+        }),
+      sendSmsCommand: (pumpId, command) =>
+        request('/pumps/sms-command', {
+          method: 'POST',
+          body: JSON.stringify({ pumpId, command })
         }),
       getSchedules: async (pumpId) => {
         if (pumpId) {
@@ -836,6 +914,34 @@ const API = (() => {
     },
     fertilizer: {
       getPrices: () => request('/fertilizer/prices')
+    },
+    pumpGroups: {
+      getAll: () => request('/pump-groups'),
+      create: (name, pumpIds = []) =>
+        request('/pump-groups', {
+          method: 'POST',
+          body: JSON.stringify({ name, pumpIds })
+        }),
+      remove: (id) => request(`/pump-groups/${id}`, { method: 'DELETE' }),
+      control: (id, action) =>
+        request(`/pump-groups/${id}/control`, {
+          method: 'POST',
+          body: JSON.stringify({ action })
+        })
+    },
+    tasks: {
+      getAll: () => request('/farm-tasks'),
+      create: (taskData) =>
+        request('/farm-tasks', {
+          method: 'POST',
+          body: JSON.stringify(taskData)
+        }),
+      update: (id, updates) =>
+        request(`/farm-tasks/${id}`, {
+          method: 'PUT',
+          body: JSON.stringify(updates)
+        }),
+      remove: (id) => request(`/farm-tasks/${id}`, { method: 'DELETE' })
     }
   };
 })();

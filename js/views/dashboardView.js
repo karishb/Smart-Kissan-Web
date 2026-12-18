@@ -42,6 +42,9 @@ const DashboardView = {
             <span id="sync-icon">🔄</span>
             <span>Sync Telemetry</span>
           </button>
+          <button type="button" class="btn-nav-secondary" id="btn-open-customize-home" style="padding: 8px 12px;">
+            <span>🧩 Customize Home</span>
+          </button>
         </div>
       </div>
 
@@ -65,7 +68,7 @@ const DashboardView = {
       </div>
 
       <!-- AI Precision Advisory Quick Callout Banner -->
-      <div class="ai-dashboard-callout">
+      <div class="ai-dashboard-callout" id="dash-widget-ai">
         <div class="ai-callout-content">
           <div class="ai-callout-icon">🤖</div>
           <div>
@@ -73,11 +76,14 @@ const DashboardView = {
             <span>South Parcel B (Cotton) has reached critical water deficit (-23%). 1 spray window is SAFE today (06:00 - 09:30 AM).</span>
           </div>
         </div>
-        <a href="#/ai-advisory" class="btn-ai-callout">View AI Advisory & Water Budget →</a>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+          <button type="button" id="btn-check-rain-skip" class="btn-nav-secondary" style="padding: 7px 12px; font-size: 12px;">🌧️ Check Rain Skip</button>
+          <a href="#/ai-advisory" class="btn-ai-callout">View AI Advisory & Water Budget →</a>
+        </div>
       </div>
 
       <!-- Top KPI Stat Cards -->
-      <div class="kpi-grid">
+      <div class="kpi-grid" id="dash-widget-kpi">
         <div class="kpi-card">
           <div class="kpi-icon-box green">
             <span>🗺️</span>
@@ -271,6 +277,28 @@ const DashboardView = {
         </div>
 
       </div>
+      <!-- Modal: Home Page Widget Customizer (P1) -->
+      <div class="modal-backdrop" id="modal-customize-home" style="display: none;">
+        <div class="modal-card" style="max-width: 420px;">
+          <div class="modal-header">
+            <h3>🧩 Customize Home Dashboard</h3>
+            <button type="button" class="btn-close-modal" id="btn-close-customize-home">✕</button>
+          </div>
+          <form id="form-customize-home" style="padding: 20px;">
+            <p style="font-size: 13px; color: var(--text-muted); margin-top: 0;">Select the widgets you want displayed on your Home dashboard:</p>
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; font-size: 14px;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="cust-power" checked /> ⚡ Electricity &amp; 3-Phase Status</label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="cust-ai" checked /> 🤖 AI Weather &amp; Rain-Skip Banner</label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="cust-kpi" checked /> 📊 Farm KPI Stat Cards</label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="cust-map" checked /> 🛰️ Interactive Farm GIS Map</label>
+            </div>
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+              <button type="button" class="btn-outline" id="btn-cancel-customize-home" style="width: auto; padding: 8px 16px;">Cancel</button>
+              <button type="submit" class="btn-primary" style="width: auto; padding: 8px 18px;">Save Layout</button>
+            </div>
+          </form>
+        </div>
+      </div>
     `;
   },
 
@@ -279,6 +307,27 @@ const DashboardView = {
     await this.loadDashboardData();
     await this.loadPowerBanner();
     await this.loadLiveWeather();
+    this.initHomeCustomization();
+
+    // Rain-skip weather check
+    const rainBtn = document.getElementById('btn-check-rain-skip');
+    if (rainBtn) {
+      rainBtn.addEventListener('click', async () => {
+        rainBtn.disabled = true;
+        try {
+          const r = await API.pumps.checkWeatherSkip();
+          if (r?.shouldWarn) {
+            window.showToast(`🌧️ ${r.maxRainProb3h}% chance of rain in next 3h — Skip schedule advisory created!`, 'warning');
+          } else {
+            window.showToast(`☀️ Next 3h rain probability is ${r?.maxRainProb3h ?? 0}% (below 70%). Schedules active.`, 'success');
+          }
+        } catch (err) {
+          window.showToast(`Weather check failed: ${err.message}`, 'error');
+        } finally {
+          rainBtn.disabled = false;
+        }
+      });
+    }
 
     // Refresh telemetry button
     const syncBtn = document.getElementById('btn-sync-telemetry');
@@ -337,6 +386,76 @@ const DashboardView = {
       this.loadDashboardData(true);
       this.loadPowerBanner();
     }, 30000);
+  },
+
+  initHomeCustomization() {
+    const applyPrefs = (prefs) => {
+      const powerEl = document.getElementById('dash-power-grid-banner');
+      const aiEl = document.getElementById('dash-widget-ai');
+      const kpiEl = document.getElementById('dash-widget-kpi');
+      const mapPanel = document.getElementById('dashboard-map')?.closest('.dash-panel');
+      if (powerEl) powerEl.style.display = prefs.power === false ? 'none' : 'flex';
+      if (aiEl) aiEl.style.display = prefs.ai === false ? 'none' : 'flex';
+      if (kpiEl) kpiEl.style.display = prefs.kpi === false ? 'none' : 'grid';
+      if (mapPanel) mapPanel.style.display = prefs.map === false ? 'none' : 'block';
+    };
+
+    let prefs = { power: true, ai: true, kpi: true, map: true };
+    try {
+      const raw = localStorage.getItem('smartkisan_dash_widgets');
+      if (raw) prefs = { ...prefs, ...JSON.parse(raw) };
+    } catch (_) {}
+    applyPrefs(prefs);
+
+    if (window.API?.auth?.getProfile) {
+      API.auth.getProfile().then((res) => {
+        if (res?.profile?.dashboard_widgets) {
+          try {
+            const remote = typeof res.profile.dashboard_widgets === 'string'
+              ? JSON.parse(res.profile.dashboard_widgets)
+              : res.profile.dashboard_widgets;
+            prefs = { ...prefs, ...remote };
+            localStorage.setItem('smartkisan_dash_widgets', JSON.stringify(prefs));
+            applyPrefs(prefs);
+          } catch (_) {}
+        }
+      }).catch(() => {});
+    }
+
+    const openBtn = document.getElementById('btn-open-customize-home');
+    const modal = document.getElementById('modal-customize-home');
+    const closeBtn = document.getElementById('btn-close-customize-home');
+    const cancelBtn = document.getElementById('btn-cancel-customize-home');
+    const form = document.getElementById('form-customize-home');
+
+    if (openBtn && modal) {
+      openBtn.addEventListener('click', () => {
+        document.getElementById('cust-power').checked = prefs.power !== false;
+        document.getElementById('cust-ai').checked = prefs.ai !== false;
+        document.getElementById('cust-kpi').checked = prefs.kpi !== false;
+        document.getElementById('cust-map').checked = prefs.map !== false;
+        modal.style.display = 'flex';
+      });
+    }
+    if (closeBtn && modal) closeBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+    if (cancelBtn && modal) cancelBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        prefs = {
+          power: document.getElementById('cust-power')?.checked !== false,
+          ai: document.getElementById('cust-ai')?.checked !== false,
+          kpi: document.getElementById('cust-kpi')?.checked !== false,
+          map: document.getElementById('cust-map')?.checked !== false,
+        };
+        localStorage.setItem('smartkisan_dash_widgets', JSON.stringify(prefs));
+        applyPrefs(prefs);
+        try { await API.auth.updateProfile({ dashboardWidgets: prefs }); } catch (_) {}
+        if (modal) modal.style.display = 'none';
+        window.showToast('Home dashboard layout saved!', 'success');
+      });
+    }
   },
 
   async loadPowerBanner() {

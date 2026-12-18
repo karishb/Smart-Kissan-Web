@@ -76,9 +76,39 @@ const PumpsView = {
         </div>
 
         <!-- Detailed Pumps Grid -->
-        <div class="pumps-grid" id="pumps-full-grid" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));">
+        <div class="pumps-grid" id="pumps-full-grid" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); margin-bottom: 24px;">
           <div style="padding: 40px; text-align: center; color: var(--text-muted); grid-column: 1/-1;">
             Loading pump hardware controllers...
+          </div>
+        </div>
+
+        <!-- P1 Pump Groups & Offline SMS Fallback Row -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; margin-bottom: 24px;">
+          <div class="dash-panel" style="padding: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+              <h3 style="margin: 0; font-size: 16px;">🔗 Pump Groups (Batch Control)</h3>
+              <button type="button" class="btn-nav-secondary" id="btn-open-add-group" style="padding: 6px 12px; font-size: 12px;">+ New Group</button>
+            </div>
+            <div id="pump-groups-list" style="display: flex; flex-direction: column; gap: 10px;">
+              <div style="color: var(--text-muted); font-size: 13px;">Loading pump groups...</div>
+            </div>
+          </div>
+
+          <div class="dash-panel" style="padding: 20px;">
+            <h3 style="margin: 0 0 8px; font-size: 16px;">📱 Offline SMS / IVR Pump Command</h3>
+            <p style="margin: 0 0 12px; font-size: 12px; color: var(--text-muted);">
+              Simulate or dispatch low-bandwidth GSM SMS commands (<code>ON</code>, <code>OFF</code>, <code>STATUS</code>) for areas without 4G/5G data.
+            </p>
+            <form id="form-sms-command" style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <select id="sms-pump-select" class="form-input" style="flex: 1; min-width: 140px; padding-left: 10px;"></select>
+              <select id="sms-cmd-select" class="form-input" style="width: 110px; padding-left: 10px;">
+                <option value="ON">SMS ON</option>
+                <option value="OFF">SMS OFF</option>
+                <option value="STATUS">STATUS</option>
+              </select>
+              <button type="submit" class="btn-primary" style="width: auto; padding: 8px 16px;">Send SMS</button>
+            </form>
+            <div id="sms-reply-box" style="margin-top: 10px; font-size: 12px; color: var(--primary); font-weight: 600;"></div>
           </div>
         </div>
 
@@ -170,12 +200,77 @@ const PumpsView = {
             </form>
           </div>
         </div>
+
+        <!-- Modal: P1 Cyclic Timer (e.g. 20m ON / 40m OFF) -->
+        <div class="modal-backdrop" id="modal-pump-cyclic" style="display: none;">
+          <div class="modal-card" style="max-width: 420px;">
+            <div class="modal-header">
+              <h3 id="cyclic-modal-title">🔄 Set Cyclic Interval Timer</h3>
+              <button type="button" class="btn-close-modal" id="btn-close-cyclic-modal">✕</button>
+            </div>
+            <form id="form-pump-cyclic" style="padding: 22px;">
+              <input type="hidden" id="cyclic-pump-id" />
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">Run ON (Minutes)</label>
+                  <input type="number" min="1" max="360" id="cyclic-on-mins" class="form-input" value="20" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Rest OFF (Minutes)</label>
+                  <input type="number" min="1" max="720" id="cyclic-off-mins" class="form-input" value="40" required />
+                </div>
+              </div>
+              <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button type="button" class="btn-outline" id="btn-cancel-cyclic-modal" style="width: auto; padding: 9px 16px;">Cancel</button>
+                <button type="submit" class="btn-primary" style="width: auto; padding: 9px 20px;">Start Cyclic Loop</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Modal: P1 Water-Reach Level & Geofence Quick Config -->
+        <div class="modal-backdrop" id="modal-pump-p1" style="display: none;">
+          <div class="modal-card" style="max-width: 440px;">
+            <div class="modal-header">
+              <h3 id="p1-modal-title">🌊 Water Reach &amp; 50m Geofence</h3>
+              <button type="button" class="btn-close-modal" id="btn-close-p1-modal">✕</button>
+            </div>
+            <form id="form-pump-p1" style="padding: 22px;">
+              <input type="hidden" id="p1-pump-id" />
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">Water Reached (%)</label>
+                  <input type="number" min="0" max="100" id="p1-water-cur" class="form-input" value="40" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Auto-Stop Target (%)</label>
+                  <input type="number" min="10" max="100" id="p1-water-target" class="form-input" value="100" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">Geofence Home Lat</label>
+                  <input type="number" step="0.000001" id="p1-geo-lat" class="form-input" value="30.9010" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Geofence Home Lng</label>
+                  <input type="number" step="0.000001" id="p1-geo-lng" class="form-input" value="75.8573" />
+                </div>
+              </div>
+              <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+                <button type="button" id="btn-p1-unlock-geo" class="btn-outline" style="width: auto; padding: 8px 12px;">🔓 Unlock Geofence</button>
+                <button type="submit" class="btn-primary" style="width: auto; padding: 8px 16px;">Save Water &amp; Geofence</button>
+              </div>
+            </form>
+          </div>
+        </div>
       </div>
     `;
   },
 
   async mount() {
     await this.loadPumps();
+    await this.loadGroups();
     this.bindModals();
 
     this.onPumpUpdate = () => {
@@ -226,6 +321,12 @@ const PumpsView = {
         const tStatus = pump.timer_status || 'idle';
         const tRemSec = Number(pump.timer_remaining_sec || 0);
         const tRemMins = Math.ceil(tRemSec / 60);
+        const svcHrs = Math.max(0, Number(((Number(pump.total_run_time_sec || 0) / 3600) - Number(pump.last_service_hours || 0)).toFixed(1)));
+        const svcInterval = Number(pump.service_interval_hours || 500);
+        const svcDue = svcHrs >= svcInterval;
+        const cyclicActive = pump.cyclic_active === true;
+        const wrPct = Number(pump.water_reach_current_pct || 0);
+        const geoLocked = pump.geofence_locked === true;
 
         return `
           <div class="pump-card ${isRunning ? 'running' : ''}" style="background: #FFFFFF; border: 1px solid ${!powerOk || singlePh ? '#FCA5A5' : 'var(--border)'}; box-shadow: var(--shadow-sm); border-radius: var(--radius-lg); padding: 22px;">
@@ -258,6 +359,23 @@ const PumpsView = {
                 <button type="button" class="btn-cancel-pump-timer" data-pump-id="${esc(pump.id)}" style="background: transparent; border: none; color: #DC2626; font-weight: 700; cursor: pointer; font-size: 11px;">Cancel</button>
               </div>
             ` : ''}
+
+            ${cyclicActive ? `
+              <div style="background: #F5F3FF; border: 1px solid #DDD6FE; padding: 7px 12px; border-radius: var(--radius-sm); font-size: 12px; color: #5B21B6; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between;">
+                <span>🔄 Cyclic Loop: <strong>${pump.cycle_on_mins || 20}m ON / ${pump.cycle_off_mins || 40}m OFF</strong> (${esc((pump.cyclic_phase || 'on').toUpperCase())})</span>
+                <button type="button" class="btn-stop-cyclic" data-pump-id="${esc(pump.id)}" style="background: transparent; border: none; color: #DC2626; font-weight: 700; cursor: pointer; font-size: 11px;">Stop</button>
+              </div>
+            ` : ''}
+
+            <!-- P1 Maintenance, Water Reach & Geofence Badges -->
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; font-size: 11px;">
+              <button type="button" class="btn-reset-service" data-pump-id="${esc(pump.id)}" title="Click to mark motor serviced" style="padding: 4px 8px; border-radius: 6px; border: 1px solid ${svcDue ? '#FCA5A5' : 'var(--border)'}; background: ${svcDue ? '#FEF2F2' : '#F8FAFC'}; color: ${svcDue ? '#B91C1C' : '#334155'}; cursor: pointer; font-weight: 600;">
+                🛠️ Service: ${svcHrs}/${svcInterval}h ${svcDue ? '(DUE)' : ''}
+              </button>
+              <button type="button" class="btn-open-p1-modal" data-pump-id="${esc(pump.id)}" data-pump-name="${esc(pump.name)}" style="padding: 4px 8px; border-radius: 6px; border: 1px solid ${geoLocked ? '#FCA5A5' : 'var(--border)'}; background: ${geoLocked ? '#FEF2F2' : '#F8FAFC'}; color: ${geoLocked ? '#B91C1C' : '#334155'}; cursor: pointer; font-weight: 600;">
+                🌊 Reach: ${wrPct}% • ${geoLocked ? '🔒 Geo-Locked' : '📍 50m Geo'}
+              </button>
+            </div>
 
             <!-- Operating Mode Selector -->
             <div style="margin-bottom: 16px;">
@@ -315,6 +433,15 @@ const PumpsView = {
                   style="padding: 8px 11px; font-size: 12px;"
                 >
                   ⏱️ Timer
+                </button>
+                <button
+                  type="button"
+                  class="btn-nav-secondary btn-open-cyclic"
+                  data-pump-id="${esc(pump.id)}"
+                  data-pump-name="${esc(pump.name)}"
+                  style="padding: 8px 11px; font-size: 12px;"
+                >
+                  🔄 Cyclic
                 </button>
                 <button
                   type="button"
@@ -377,6 +504,58 @@ const PumpsView = {
           } catch (err) {
             window.showToast(`Failed to update mode: ${err.message}`, 'error');
           }
+        });
+      });
+
+      // Hydrate SMS pump selector
+      const smsSel = document.getElementById('sms-pump-select');
+      if (smsSel) {
+        const esc = window.escapeHtml || ((v) => String(v ?? ''));
+        smsSel.innerHTML = pumps.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+      }
+
+      // Bind Open Timer, Cyclic, Service Reset & P1 Modals
+      container.querySelectorAll('.btn-open-cyclic').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const modal = document.getElementById('modal-pump-cyclic');
+          const idInput = document.getElementById('cyclic-pump-id');
+          if (idInput) idInput.value = btn.getAttribute('data-pump-id');
+          if (modal) modal.style.display = 'flex';
+        });
+      });
+
+      container.querySelectorAll('.btn-stop-cyclic').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await API.pumps.stopCyclic(btn.getAttribute('data-pump-id'));
+            window.showToast('Cyclic timer stopped', 'info');
+            await this.loadPumps(filter);
+          } catch (err) {
+            window.showToast(`Error: ${err.message}`, 'error');
+          }
+        });
+      });
+
+      container.querySelectorAll('.btn-reset-service').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-pump-id');
+          if (!window.confirm('Mark 500h motor maintenance/greasing completed and reset service counter?')) return;
+          try {
+            await API.pumps.resetService(id);
+            window.showToast('500h service log reset!', 'success');
+            await this.loadPumps(filter);
+          } catch (err) {
+            window.showToast(`Error: ${err.message}`, 'error');
+          }
+        });
+      });
+
+      container.querySelectorAll('.btn-open-p1-modal').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const modal = document.getElementById('modal-pump-p1');
+          const idInput = document.getElementById('p1-pump-id');
+          if (idInput) idInput.value = btn.getAttribute('data-pump-id');
+          if (modal) modal.style.display = 'flex';
         });
       });
 
@@ -516,6 +695,146 @@ const PumpsView = {
         }
       });
     }
+
+    // Bind Cyclic Timer Modal
+    const cycModal = document.getElementById('modal-pump-cyclic');
+    const cycForm = document.getElementById('form-pump-cyclic');
+    document.getElementById('btn-close-cyclic-modal')?.addEventListener('click', () => { if (cycModal) cycModal.style.display = 'none'; });
+    document.getElementById('btn-cancel-cyclic-modal')?.addEventListener('click', () => { if (cycModal) cycModal.style.display = 'none'; });
+    if (cycForm) {
+      cycForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pumpId = document.getElementById('cyclic-pump-id')?.value;
+        const onMins = Number(document.getElementById('cyclic-on-mins')?.value || 20);
+        const offMins = Number(document.getElementById('cyclic-off-mins')?.value || 40);
+        try {
+          await API.pumps.startCyclic(pumpId, onMins, offMins);
+          window.showToast(`Cyclic loop started (${onMins}m ON / ${offMins}m OFF)`, 'success');
+          if (cycModal) cycModal.style.display = 'none';
+          await this.loadPumps();
+        } catch (err) {
+          window.showToast(`Cannot start cyclic loop: ${err.message}`, 'error');
+        }
+      });
+    }
+
+    // Bind Water Reach & Geofence Modal
+    const p1Modal = document.getElementById('modal-pump-p1');
+    const p1Form = document.getElementById('form-pump-p1');
+    document.getElementById('btn-close-p1-modal')?.addEventListener('click', () => { if (p1Modal) p1Modal.style.display = 'none'; });
+    document.getElementById('btn-p1-unlock-geo')?.addEventListener('click', async () => {
+      const pumpId = document.getElementById('p1-pump-id')?.value;
+      try {
+        await API.pumps.setGeofence(pumpId, { unlock: true });
+        window.showToast('Geofence lock cleared!', 'success');
+        if (p1Modal) p1Modal.style.display = 'none';
+        await this.loadPumps();
+      } catch (err) {
+        window.showToast(`Error: ${err.message}`, 'error');
+      }
+    });
+    if (p1Form) {
+      p1Form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pumpId = document.getElementById('p1-pump-id')?.value;
+        try {
+          await API.pumps.updateWaterReach(pumpId, {
+            currentPct: Number(document.getElementById('p1-water-cur')?.value || 0),
+            targetPct: Number(document.getElementById('p1-water-target')?.value || 100),
+          });
+          await API.pumps.setGeofence(pumpId, {
+            homeLat: Number(document.getElementById('p1-geo-lat')?.value || 30.901),
+            homeLng: Number(document.getElementById('p1-geo-lng')?.value || 75.8573),
+            radiusM: 50,
+          });
+          window.showToast('Water reach & 50m Home Geofence updated!', 'success');
+          if (p1Modal) p1Modal.style.display = 'none';
+          await this.loadPumps();
+        } catch (err) {
+          window.showToast(`Error: ${err.message}`, 'error');
+        }
+      });
+    }
+
+    // Bind Pump Group Create
+    document.getElementById('btn-open-add-group')?.addEventListener('click', async () => {
+      const name = window.prompt('Enter new Pump Group name (e.g. North Borewells):');
+      if (!name || !name.trim()) return;
+      try {
+        const pumpsRes = await API.pumps.getAll();
+        const firstIds = (pumpsRes?.pumps || []).slice(0, 2).map((p) => p.id);
+        await API.pumpGroups.create(name.trim(), firstIds);
+        window.showToast(`Group "${name.trim()}" created!`, 'success');
+        await this.loadGroups();
+      } catch (err) {
+        window.showToast(`Group error: ${err.message}`, 'error');
+      }
+    });
+
+    // Bind Offline SMS Command Form
+    document.getElementById('form-sms-command')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pumpId = document.getElementById('sms-pump-select')?.value;
+      const command = document.getElementById('sms-cmd-select')?.value;
+      const replyBox = document.getElementById('sms-reply-box');
+      try {
+        const res = await API.pumps.sendSmsCommand(pumpId, command);
+        if (replyBox) replyBox.textContent = res.smsReply || `Command ${command} executed.`;
+        window.showToast(res.smsReply || 'SMS command sent', 'success');
+        await this.loadPumps();
+      } catch (err) {
+        if (replyBox) replyBox.textContent = `Rejected: ${err.message}`;
+        window.showToast(`SMS rejected: ${err.message}`, 'error');
+      }
+    });
+  },
+
+  async loadGroups() {
+    const container = document.getElementById('pump-groups-list');
+    if (!container || !window.API?.pumpGroups) return;
+    try {
+      const res = await API.pumpGroups.getAll();
+      const groups = res.groups || [];
+      const esc = window.escapeHtml || ((v) => String(v ?? ''));
+      if (!groups.length) {
+        container.innerHTML = `<div style="font-size: 13px; color: var(--text-muted);">No pump groups created yet. Click "+ New Group" to batch control pumps.</div>`;
+        return;
+      }
+      container.innerHTML = groups.map((g) => `
+        <div style="border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+          <div>
+            <strong style="font-size: 13px;">${esc(g.name)}</strong>
+            <div style="font-size: 11px; color: var(--text-muted);">${(g.pumpIds || []).length} pump(s) linked</div>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button type="button" class="btn-nav-secondary btn-grp-ctrl" data-id="${esc(g.id)}" data-act="on" style="padding: 4px 9px; font-size: 11px;">All ON</button>
+            <button type="button" class="btn-nav-secondary btn-grp-ctrl" data-id="${esc(g.id)}" data-act="off" style="padding: 4px 9px; font-size: 11px;">All OFF</button>
+            <button type="button" class="btn-nav-secondary btn-grp-del" data-id="${esc(g.id)}" style="padding: 4px 8px; font-size: 11px; color: #DC2626;">✕</button>
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('.btn-grp-ctrl').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await API.pumpGroups.control(btn.getAttribute('data-id'), btn.getAttribute('data-act'));
+            window.showToast(`Group turned ${btn.getAttribute('data-act').toUpperCase()}`, 'success');
+            await this.loadPumps();
+          } catch (err) {
+            window.showToast(`Error: ${err.message}`, 'error');
+          }
+        });
+      });
+
+      container.querySelectorAll('.btn-grp-del').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await API.pumpGroups.remove(btn.getAttribute('data-id'));
+            await this.loadGroups();
+          } catch (_) {}
+        });
+      });
+    } catch (_) {}
   },
 
   unmount() {

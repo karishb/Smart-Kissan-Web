@@ -69,9 +69,20 @@ const FieldsView = {
           <span class="panel-action" id="total-crops-count">Loading crops...</span>
         </div>
 
-        <div class="pumps-grid" id="crops-cards-grid" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));">
+        <div class="pumps-grid" id="crops-cards-grid" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-bottom: 28px;">
           <div style="padding: 32px; text-align: center; color: var(--text-muted); grid-column: 1/-1;">
             Loading crop inventory...
+          </div>
+        </div>
+
+        <!-- P1 Farm Tasks & Daily Operations Panel -->
+        <div class="panel-header" style="margin-bottom: 16px;">
+          <h2 style="font-size: 18px; font-weight: 700;">✅ Farm Tasks &amp; Field Operations</h2>
+          <button type="button" class="btn-nav-secondary" id="btn-open-add-task" style="padding: 6px 12px; font-size: 12px;">+ Add Farm Task</button>
+        </div>
+        <div id="farm-tasks-grid" class="pumps-grid" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));">
+          <div style="padding: 28px; text-align: center; color: var(--text-muted); grid-column: 1/-1;">
+            Loading farm tasks...
           </div>
         </div>
       </div>
@@ -191,7 +202,7 @@ const FieldsView = {
 
   async mount() {
     this.initMap();
-    await Promise.all([this.loadFields(), this.loadCrops()]);
+    await Promise.all([this.loadFields(), this.loadCrops(), this.loadTasks()]);
     this.bindModals();
   },
 
@@ -435,7 +446,71 @@ const FieldsView = {
     }
   },
 
+  async loadTasks() {
+    const container = document.getElementById('farm-tasks-grid');
+    if (!container || !window.API?.tasks) return;
+    try {
+      const res = await API.tasks.getAll();
+      const tasks = res.tasks || [];
+      const esc = window.escapeHtml || ((v) => String(v ?? ''));
+      if (!tasks.length) {
+        container.innerHTML = `<div style="padding: 28px; text-align: center; color: var(--text-muted); grid-column: 1/-1; background: white; border-radius: 12px; border: 1px dashed var(--border);">No farm tasks queued. Click "+ Add Farm Task" to schedule irrigation, fertilizing, or spraying.</div>`;
+        return;
+      }
+      container.innerHTML = tasks.map((tk) => `
+        <div class="dash-panel" style="margin-bottom: 0; padding: 16px; border: 1px solid var(--border);">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
+            <div>
+              <strong style="font-size: 15px; ${tk.status === 'completed' ? 'text-decoration: line-through; opacity: 0.65;' : ''}">${esc(tk.title)}</strong>
+              <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${esc((tk.category || 'task').toUpperCase())} • Priority: ${esc((tk.priority || 'medium').toUpperCase())}</div>
+            </div>
+            <span class="mode-badge ${tk.status === 'completed' ? 'ai' : 'schedule'}">${esc((tk.status || 'active').toUpperCase())}</span>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 6px; border-top: 1px solid var(--border); padding-top: 10px;">
+            ${tk.status !== 'completed' ? `<button type="button" class="btn-nav-secondary btn-complete-task" data-id="${esc(tk.id)}" style="padding: 4px 10px; font-size: 11px;">✓ Done</button>` : ''}
+            <button type="button" class="btn-nav-secondary btn-delete-task" data-id="${esc(tk.id)}" style="padding: 4px 10px; font-size: 11px; color: #DC2626;">Remove</button>
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('.btn-complete-task').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await API.tasks.update(btn.getAttribute('data-id'), { status: 'completed' });
+            window.showToast('Task marked completed!', 'success');
+            await this.loadTasks();
+          } catch (err) {
+            window.showToast(`Error: ${err.message}`, 'error');
+          }
+        });
+      });
+
+      container.querySelectorAll('.btn-delete-task').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await API.tasks.remove(btn.getAttribute('data-id'));
+            window.showToast('Task removed', 'info');
+            await this.loadTasks();
+          } catch (err) {
+            window.showToast(`Error: ${err.message}`, 'error');
+          }
+        });
+      });
+    } catch (_) {}
+  },
+
   bindModals() {
+    document.getElementById('btn-open-add-task')?.addEventListener('click', async () => {
+      const title = window.prompt('Enter farm task (e.g. Urea Top Dressing on North Plot):');
+      if (!title || !title.trim()) return;
+      try {
+        await API.tasks.create({ title: title.trim(), priority: 'high', category: 'irrigation' });
+        window.showToast('Farm task added!', 'success');
+        await this.loadTasks();
+      } catch (err) {
+        window.showToast(`Error: ${err.message}`, 'error');
+      }
+    });
     const openBtn = document.getElementById('btn-open-add-field');
     const closeBtn = document.getElementById('btn-close-add-field');
     const modal = document.getElementById('modal-add-field');
